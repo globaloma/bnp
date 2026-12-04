@@ -67,7 +67,7 @@ export async function sendWelcomeEmail(partnerId: string): Promise<void> {
         </table>
         <p style="color:#455568;font-size:13px;line-height:1.5;margin:4px 0 0;">${plan}</p>
         <p style="margin:20px 0 0;">
-          <a href="${SITE_URL}/dashboard" style="display:inline-block;background:#e8a020;color:#0f2a44;font-weight:600;font-size:14px;padding:11px 18px;border-radius:6px;text-decoration:none;">Go to your dashboard</a>
+          <a href="${SITE_URL}/login?next=/dashboard" style="display:inline-block;background:#e8a020;color:#0f2a44;font-weight:600;font-size:14px;padding:11px 18px;border-radius:6px;text-decoration:none;">Sign in to your dashboard</a>
         </p>
         <p style="color:#455568;font-size:13px;line-height:1.5;margin:20px 0 0;">${escapeHtml(guarantee.short)}</p>
         <p style="color:#8a97a8;font-size:12px;line-height:1.5;margin:16px 0 0;">
