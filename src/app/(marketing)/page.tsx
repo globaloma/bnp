@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, MessageCircle } from "lucide-react";
-import { company, faq } from "@/lib/site-content";
+import { company, faq, nav } from "@/lib/site-content";
 import { Button } from "@/components/ui/button";
 import { HomeHero } from "@/components/marketing/home-hero";
 import { AboutTeaser } from "@/components/marketing/about-teaser";
@@ -14,6 +14,7 @@ import { FaqList, pickFaqs } from "@/components/marketing/faq-list";
 import { SectionHeading } from "@/components/marketing/section-heading";
 import { Reveal } from "@/components/marketing/reveal";
 import { OperationDemo } from "@/components/marketing/operation-demo";
+import { AccountVideo } from "@/components/marketing/account-video";
 
 export default function HomePage() {
   return (
@@ -31,6 +32,27 @@ export default function HomePage() {
           />
           <Reveal className="mt-14">
             <OperationDemo />
+          </Reveal>
+        </div>
+      </section>
+
+      <section id="signup-video" className="scroll-mt-24 bg-navy py-20 sm:py-28">
+        <div className="container-page">
+          <SectionHeading
+            align="center"
+            tone="dark"
+            label="Step by step"
+            title="See how to sign up as a merchant."
+            description="A quick walkthrough of the whole sign-up, from choosing your plan to your first login."
+          />
+          <Reveal className="mt-14">
+            <AccountVideo />
+          </Reveal>
+          <Reveal className="mt-10 flex justify-center">
+            <Button render={<Link href={nav.signUp.href} />} size="xl">
+              Create your account
+              <ArrowRight />
+            </Button>
           </Reveal>
         </div>
       </section>

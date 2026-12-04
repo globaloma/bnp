@@ -9,6 +9,7 @@ import { SectionHeading } from "@/components/marketing/section-heading";
 import { Reveal } from "@/components/marketing/reveal";
 import { Steps } from "@/components/marketing/steps";
 import { OperationDemo } from "@/components/marketing/operation-demo";
+import { AccountVideo } from "@/components/marketing/account-video";
 
 export const metadata: Metadata = {
   title: "How it works",
@@ -35,6 +36,27 @@ export default function HowItWorksPage() {
           />
           <Reveal className="mt-14">
             <OperationDemo />
+          </Reveal>
+        </div>
+      </section>
+
+      <section className="bg-navy py-20 sm:py-28">
+        <div className="container-page">
+          <SectionHeading
+            align="center"
+            tone="dark"
+            label="Step by step"
+            title="Open your merchant account in minutes."
+            description="A quick walkthrough of the whole sign-up, from choosing your plan to your first login."
+          />
+          <Reveal className="mt-14">
+            <AccountVideo />
+          </Reveal>
+          <Reveal className="mt-10 flex justify-center">
+            <Button render={<Link href={nav.signUp.href} />} size="xl">
+              Create your account
+              <ArrowRight />
+            </Button>
           </Reveal>
         </div>
       </section>
