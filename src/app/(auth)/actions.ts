@@ -13,6 +13,7 @@ import {
 import { roleHome } from "@/lib/roles";
 import { after } from "next/server";
 import { notifyEnterpriseChoice } from "@/lib/plans";
+import { notifyPendingApprovalOnce } from "@/lib/approval-email";
 import { guardSubmission, withinRateLimit } from "@/lib/spam-guard";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://bnpfulfillment.com";
@@ -67,9 +68,20 @@ export async function signIn(
 
   const { data: partnerRow } = await supabase
     .from("partners")
-    .select("role")
+    .select("role, status")
     .eq("id", signInData.user.id)
     .maybeSingle();
+
+  // A successful sign-in means the email is confirmed (Supabase blocks it
+  // otherwise). The first time a still-pending partner gets this far, alert
+  // the team/admins that there's an account to approve. The once-only guard
+  // lives in notifyPendingApprovalOnce (an atomic claim), so this stays a
+  // best-effort background send that never blocks or fails the sign-in.
+  if (partnerRow?.status === "pending") {
+    const userId = signInData.user.id;
+    after(() => notifyPendingApprovalOnce(userId));
+  }
+
   const home = roleHome(partnerRow?.role);
 
   const next = formData.get("next");

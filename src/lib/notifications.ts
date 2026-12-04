@@ -18,6 +18,18 @@ export async function getFulfillmentCenterEmails(): Promise<string[]> {
   return (data ?? []).map((p) => p.email).filter((email): email is string => Boolean(email));
 }
 
+/** Emails of every active admin (partners.is_admin), for team notifications. */
+export async function getAdminEmails(): Promise<string[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("partners")
+    .select("email")
+    .eq("is_admin", true)
+    .eq("status", "active");
+
+  return (data ?? []).map((p) => p.email).filter((email): email is string => Boolean(email));
+}
+
 /** Sends an email through Resend. Resolves to whether it was accepted. */
 export async function sendAlertEmail(params: {
   to: string[];
