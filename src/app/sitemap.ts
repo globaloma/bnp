@@ -17,32 +17,39 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   // Same public views the storefront reads, so only active stores and
-  // published products are ever listed.
-  const supabase = createClient();
-  const [{ data: stores }, { data: products }] = await Promise.all([
-    supabase.from("storefront_partners").select("id, slug"),
-    supabase.from("storefront_products").select("id, partner_id, image_url"),
-  ]);
+  // published products are ever listed. If the Supabase env isn't available
+  // (e.g. at build time, before NEXT_PUBLIC_SUPABASE_ANON_KEY is injected),
+  // skip the dynamic URLs rather than failing the whole build — ISR
+  // (revalidate above) fills them in on the next regeneration at runtime.
+  try {
+    const supabase = createClient();
+    const [{ data: stores }, { data: products }] = await Promise.all([
+      supabase.from("storefront_partners").select("id, slug"),
+      supabase.from("storefront_products").select("id, partner_id, image_url"),
+    ]);
 
-  const slugById = new Map((stores ?? []).map((s) => [s.id as string, s.slug as string]));
+    const slugById = new Map((stores ?? []).map((s) => [s.id as string, s.slug as string]));
 
-  for (const store of stores ?? []) {
-    pages.push({
-      url: `${SITE_URL}/store/${store.slug}`,
-      changeFrequency: "daily",
-      priority: 0.8,
-    });
-  }
+    for (const store of stores ?? []) {
+      pages.push({
+        url: `${SITE_URL}/store/${store.slug}`,
+        changeFrequency: "daily",
+        priority: 0.8,
+      });
+    }
 
-  for (const product of products ?? []) {
-    const slug = slugById.get(product.partner_id);
-    if (!slug) continue;
-    pages.push({
-      url: `${SITE_URL}/store/${slug}/p/${product.id}`,
-      changeFrequency: "daily",
-      priority: 0.6,
-      ...(product.image_url ? { images: [product.image_url] } : {}),
-    });
+    for (const product of products ?? []) {
+      const slug = slugById.get(product.partner_id);
+      if (!slug) continue;
+      pages.push({
+        url: `${SITE_URL}/store/${slug}/p/${product.id}`,
+        changeFrequency: "daily",
+        priority: 0.6,
+        ...(product.image_url ? { images: [product.image_url] } : {}),
+      });
+    }
+  } catch (err) {
+    console.error("sitemap: skipping store/product URLs —", err);
   }
 
   return pages;
