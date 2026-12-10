@@ -50,6 +50,8 @@ export type Partner = {
   account_manager: string | null;
   /** Standard: an invoice is overdue, so new orders and deliveries pause. */
   billing_locked: boolean;
+  /** BNP-owned account: never auto-locked for overdue invoices (0044). */
+  billing_exempt: boolean;
   /** Enterprise: wallet at or below the minimum, so picking and dispatch pause. */
   orders_paused: boolean;
   /** Enterprise: wallet not funded above the minimum at month end, so new orders are blocked (0032). */
