@@ -2,9 +2,9 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Users, Boxes } from "lucide-react";
+import { Users, Boxes, MessageCircle, ExternalLink } from "lucide-react";
 import type { Partner, PartnerStatus, PartnerStatusLog, StockEvent } from "@/types/db";
-import { formatDate } from "@/lib/format";
+import { formatDate, naira, whatsappLink } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,6 +12,8 @@ import { EmptyState, Panel } from "@/components/dashboard/ui";
 import { setPartnerStatus, setSupervisor } from "@/app/admin/partners/actions";
 
 type StatusFilter = "All" | PartnerStatus;
+type AccountType = "Standard" | "Enterprise" | "Fulfillment center";
+type TypeFilter = "All" | AccountType;
 
 const STATUS_COLOR: Record<PartnerStatus, string> = {
   pending: "bg-gold text-navy",
@@ -24,6 +26,12 @@ const ROLE_LABEL: Record<Partner["role"], string> = {
   fulfillment_center: "Fulfillment center",
 };
 
+/** The account type we filter and group by: a merchant's plan, or a warehouse. */
+function accountType(p: Partner): AccountType {
+  if (p.role === "fulfillment_center") return "Fulfillment center";
+  return p.plan_type === "enterprise" ? "Enterprise" : "Standard";
+}
+
 export function AdminPartnersClient({
   partners,
   statusLogByPartner,
@@ -34,6 +42,7 @@ export function AdminPartnersClient({
   stockEvents: StockEvent[];
 }) {
   const [filter, setFilter] = useState<StatusFilter>("All");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>("All");
 
   const counts: Record<StatusFilter, number> = {
     All: partners.length,
@@ -42,9 +51,21 @@ export function AdminPartnersClient({
     suspended: partners.filter((p) => p.status === "suspended").length,
   };
 
+  const typeCounts: Record<TypeFilter, number> = {
+    All: partners.length,
+    Standard: partners.filter((p) => accountType(p) === "Standard").length,
+    Enterprise: partners.filter((p) => accountType(p) === "Enterprise").length,
+    "Fulfillment center": partners.filter((p) => accountType(p) === "Fulfillment center").length,
+  };
+
   const visible = useMemo(
-    () => partners.filter((p) => filter === "All" || p.status === filter),
-    [partners, filter],
+    () =>
+      partners.filter(
+        (p) =>
+          (filter === "All" || p.status === filter) &&
+          (typeFilter === "All" || accountType(p) === typeFilter),
+      ),
+    [partners, filter, typeFilter],
   );
 
   const businessNameById = useMemo(
@@ -54,7 +75,7 @@ export function AdminPartnersClient({
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap gap-2">
+      <div className="mb-3 flex flex-wrap gap-2">
         {(["All", "pending", "active", "suspended"] as const).map((s) => (
           <button
             key={s}
@@ -67,6 +88,26 @@ export function AdminPartnersClient({
             )}
           >
             {s} {counts[s]}
+          </button>
+        ))}
+      </div>
+
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-mist">
+          Account type
+        </span>
+        {(["All", "Standard", "Enterprise", "Fulfillment center"] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTypeFilter(t)}
+            className={cn(
+              "rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors",
+              typeFilter === t
+                ? "border-teal bg-teal text-white"
+                : "border-stone bg-card text-graphite hover:border-teal/40",
+            )}
+          >
+            {t} {typeCounts[t]}
           </button>
         ))}
       </div>
@@ -151,9 +192,12 @@ function PartnerRow({
     partner.status === "suspended" ? (latestStatusLog?.reason ?? null) : null,
   );
   const [confirmSuspend, setConfirmSuspend] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [reasonInput, setReasonInput] = useState("");
   const [pending, startTransition] = useTransition();
   const [supervisor, setSupervisorState] = useState(partner.is_supervisor);
+
+  const waNumber = partner.phone ?? partner.store_whatsapp ?? null;
 
   function toggleSupervisor() {
     const next = !supervisor;
@@ -190,8 +234,16 @@ function PartnerRow({
   return (
     <tr className="bg-card">
       <td className="px-4 py-3">
-        <div className="font-medium text-navy">{partner.business_name}</div>
-        <div className="text-xs text-mist">{partner.email}</div>
+        <button
+          type="button"
+          onClick={() => setShowDetails(true)}
+          className="group text-left"
+        >
+          <div className="font-medium text-navy group-hover:text-teal group-hover:underline">
+            {partner.business_name}
+          </div>
+          <div className="text-xs text-mist">{partner.email}</div>
+        </button>
       </td>
       <td className="px-4 py-3 text-graphite">
         {ROLE_LABEL[partner.role]}
@@ -242,6 +294,24 @@ function PartnerRow({
       <td className="px-4 py-3 text-graphite">{formatDate(partner.created_at)}</td>
       <td className="px-4 py-3">
         <div className="flex justify-end gap-2">
+          {waNumber ? (
+            <a
+              href={whatsappLink(
+                waNumber,
+                `Hi ${partner.contact_name || partner.business_name}, this is the BNP Fulfillment team.`,
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`Message ${partner.business_name} on WhatsApp`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-success/40 bg-success/10 px-2.5 py-1.5 text-xs font-semibold text-success transition-colors hover:bg-success/20"
+            >
+              <MessageCircle className="size-3.5" />
+              WhatsApp
+            </a>
+          ) : null}
+          <Button size="sm" variant="outline" onClick={() => setShowDetails(true)}>
+            View
+          </Button>
           {status === "pending" ? (
             <Button size="sm" disabled={pending} onClick={() => apply("active")}>
               Approve
@@ -302,6 +372,153 @@ function PartnerRow({
           </div>
         </DialogContent>
       </Dialog>
+
+      <PartnerDetailsDialog
+        partner={partner}
+        status={status}
+        reasonNote={reasonNote}
+        open={showDetails}
+        onOpenChange={setShowDetails}
+      />
     </tr>
+  );
+}
+
+function PartnerDetailsDialog({
+  partner,
+  status,
+  reasonNote,
+  open,
+  onOpenChange,
+}: {
+  partner: Partner;
+  status: PartnerStatus;
+  reasonNote: string | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const waNumber = partner.phone ?? partner.store_whatsapp ?? null;
+  const defaultMessage = `Hi ${partner.contact_name || partner.business_name}, this is the BNP Fulfillment team.`;
+  const [message, setMessage] = useState(defaultMessage);
+
+  const isMerchant = partner.role === "merchant";
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{partner.business_name}</DialogTitle>
+        </DialogHeader>
+
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span
+            className={cn(
+              "inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-wide uppercase",
+              STATUS_COLOR[status],
+            )}
+          >
+            {status}
+          </span>
+          <span className="inline-flex items-center rounded-full bg-stone px-2.5 py-0.5 text-[10px] font-bold uppercase text-graphite">
+            {accountType(partner)}
+          </span>
+          {partner.is_admin ? (
+            <span className="inline-flex items-center rounded-full bg-navy px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
+              Admin
+            </span>
+          ) : null}
+        </div>
+
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+          <Field label="Contact" value={partner.contact_name} />
+          <Field label="Role" value={ROLE_LABEL[partner.role]} />
+          <Field label="Email" value={partner.email} />
+          <Field label="Phone" value={partner.phone ?? "—"} />
+          <Field label="Merchant code" value={partner.code} />
+          <Field label="Category" value={partner.category ?? "—"} />
+          <Field label="Joined" value={formatDate(partner.created_at)} />
+          <Field
+            label="Plan changed"
+            value={partner.plan_changed_at ? formatDate(partner.plan_changed_at) : "—"}
+          />
+          {isMerchant ? (
+            <>
+              <Field
+                label="Storage"
+                value={`${partner.storage_crates} crate(s), ${partner.storage_pallets} pallet(s)`}
+              />
+              <Field label="Billable space" value={`${partner.storage_sqm} m²`} />
+              <Field label="Wallet balance" value={naira(partner.wallet_balance)} />
+              <Field
+                label="Account manager"
+                value={partner.account_manager ?? "—"}
+              />
+              <Field
+                label="Store WhatsApp"
+                value={partner.store_whatsapp ?? "—"}
+              />
+              <Field
+                label="Marketplace"
+                value={partner.marketplace_enabled ? "On" : "Off"}
+              />
+            </>
+          ) : null}
+        </dl>
+
+        {status === "suspended" && reasonNote ? (
+          <div className="mt-3 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-graphite">
+            <span className="font-semibold text-destructive">Suspension reason: </span>
+            <span className="italic">&ldquo;{reasonNote}&rdquo;</span>
+          </div>
+        ) : null}
+
+        <div className="mt-5 border-t border-stone pt-4">
+          <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-navy">
+            <MessageCircle className="size-4" /> Message on WhatsApp
+          </h3>
+          {waNumber ? (
+            <>
+              <p className="mb-2 text-xs text-mist">
+                Sending to {waNumber}. This opens WhatsApp with the message ready to send.
+              </p>
+              <textarea
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                rows={3}
+                placeholder="Type your message…"
+                className="w-full rounded-md border border-stone bg-white p-2.5 text-sm text-navy outline-none focus-visible:border-teal focus-visible:ring-2 focus-visible:ring-teal/25"
+              />
+              <div className="mt-3 flex justify-end">
+                <a
+                  href={whatsappLink(waNumber, message)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-success px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-success/90"
+                >
+                  <MessageCircle className="size-4" />
+                  Open in WhatsApp
+                  <ExternalLink className="size-3.5" />
+                </a>
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-mist">
+              No phone or WhatsApp number on file for this partner.
+            </p>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Field({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-mist">
+        {label}
+      </dt>
+      <dd className="mt-0.5 break-words text-navy">{value}</dd>
+    </div>
   );
 }
