@@ -18,7 +18,7 @@ export default async function FcInventoryPage() {
         title="Inventory"
         description="Stock levels across every merchant, in one place."
       />
-      <FcInventoryClient products={products} />
+      <FcInventoryClient products={products} canDelete={auth.fc.is_admin} />
     </div>
   );
 }

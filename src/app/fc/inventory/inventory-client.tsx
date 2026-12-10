@@ -1,15 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Boxes, Printer, Search } from "lucide-react";
+import { useMemo, useState, useTransition } from "react";
+import { Boxes, Printer, Search, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { LOCATIONS, type WarehouseLocation } from "@/types/db";
 import { isLowStock } from "@/lib/low-stock";
 import { formatDate, naira } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { displayName } from "@/lib/variants";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState, StatCard } from "@/components/dashboard/ui";
 import { PrintLabelsDialog, type PrintableLabel } from "@/components/dashboard/print-labels-dialog";
+import { deleteNetworkProduct } from "./actions";
 import {
   Table,
   TableBody,
@@ -40,7 +43,13 @@ function skuLabel(p: ProductWithMerchant): PrintableLabel | null {
   };
 }
 
-export function FcInventoryClient({ products }: { products: ProductWithMerchant[] }) {
+export function FcInventoryClient({
+  products,
+  canDelete = false,
+}: {
+  products: ProductWithMerchant[];
+  canDelete?: boolean;
+}) {
   const [stockFilter, setStockFilter] = useState<StockFilter>("All");
   const [locFilter, setLocFilter] = useState<"All locations" | WarehouseLocation>(
     "All locations",
@@ -171,6 +180,11 @@ export function FcInventoryClient({ products }: { products: ProductWithMerchant[
                 <TableHead>
                   <span className="sr-only">Label</span>
                 </TableHead>
+                {canDelete ? (
+                  <TableHead>
+                    <span className="sr-only">Delete</span>
+                  </TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -222,6 +236,11 @@ export function FcInventoryClient({ products }: { products: ProductWithMerchant[
                     <TableCell>
                       <SkuLabelButton product={p} />
                     </TableCell>
+                    {canDelete ? (
+                      <TableCell>
+                        <DeleteProductButton product={p} />
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 );
               })}
@@ -253,5 +272,76 @@ function SkuLabelButton({ product }: { product: ProductWithMerchant }) {
       <Printer className="size-3" />
       Label
     </PrintLabelsDialog>
+  );
+}
+
+function DeleteProductButton({ product }: { product: ProductWithMerchant }) {
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const units =
+    product.on_hand + product.staged + product.quarantined + product.allocated;
+  const canRemove = units === 0;
+
+  function confirmDelete() {
+    startTransition(async () => {
+      const res = await deleteNetworkProduct(product.id);
+      if (res.ok) {
+        toast.success(`${displayName(product)} deleted`);
+        setOpen(false);
+      } else {
+        toast.error(res.error);
+      }
+    });
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        disabled={!canRemove}
+        title={
+          canRemove
+            ? "Delete this product"
+            : "Clear its stock to zero before deleting"
+        }
+        className="inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap text-destructive hover:underline disabled:cursor-not-allowed disabled:text-mist disabled:no-underline"
+      >
+        <Trash2 className="size-3" />
+        Delete
+      </button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete {displayName(product)}?</DialogTitle>
+          </DialogHeader>
+          <p className="mb-3 text-sm text-graphite">
+            This permanently removes{" "}
+            <span className="font-semibold">{product.merchant_name}</span>&apos;s
+            product from inventory. Past orders keep the product name, so order
+            history and invoices aren&apos;t affected. This can&apos;t be undone.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setOpen(false)}
+              disabled={pending}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={confirmDelete}
+              disabled={pending}
+            >
+              {pending ? "Deleting…" : "Delete"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
