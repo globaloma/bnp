@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendQueuedBillingNotices } from "@/lib/billing-email";
+import { sendMonthlyOrderSummaries } from "@/lib/monthly-summary-email";
 import { reportError } from "@/lib/report-error";
 
 // Daily billing job (vercel.json crons). On the 1st it bills the month just
@@ -25,5 +26,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Billing run failed" }, { status: 500 });
   }
   const emailed = await sendQueuedBillingNotices();
-  return NextResponse.json({ ok: true, result: data, emailed });
+
+  // Monthly order summaries to opted-in merchants. Idempotent (per-partner
+  // marker), so a failure here must not fail the billing run.
+  let summaries = 0;
+  try {
+    summaries = await sendMonthlyOrderSummaries();
+  } catch (err) {
+    reportError(err instanceof Error ? err : new Error("monthly summary send failed"));
+  }
+
+  return NextResponse.json({ ok: true, result: data, emailed, summaries });
 }

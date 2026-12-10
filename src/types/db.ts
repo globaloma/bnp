@@ -52,6 +52,10 @@ export type Partner = {
   billing_locked: boolean;
   /** BNP-owned account: never auto-locked for overdue invoices (0044). */
   billing_exempt: boolean;
+  /** Email this merchant a summary of last month's orders on the 1st (0046). */
+  monthly_summary_email: boolean;
+  /** Server-only: last order-summary period emailed, for once-a-month sending (0046). */
+  order_summary_month: string | null;
   /** Enterprise: wallet at or below the minimum, so picking and dispatch pause. */
   orders_paused: boolean;
   /** Enterprise: wallet not funded above the minimum at month end, so new orders are blocked (0032). */

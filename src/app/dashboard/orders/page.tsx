@@ -66,6 +66,7 @@ export default async function OrdersPage() {
         restricted={restricted}
         chargesVat={partner.charges_vat}
         deliveryOptions={deliveryOptions}
+        autoSummaryEmail={partner.monthly_summary_email}
       />
     </div>
   );

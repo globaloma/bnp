@@ -15,6 +15,24 @@ import type { DeliveryProgress } from "@/lib/delivery-progress";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://bnpfulfillment.com";
 
+/** Turn the automatic monthly order-summary email on or off for this merchant. */
+export async function setMonthlySummaryEmail(enabled: boolean): Promise<ActionResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: "Your session expired, sign in again." };
+
+  const { error } = await supabase
+    .from("partners")
+    .update({ monthly_summary_email: enabled })
+    .eq("id", user.id);
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/dashboard/orders");
+  return { ok: true };
+}
+
 export async function getOrderPaymentLink(
   orderRef: string,
 ): Promise<{ ok: true; url: string } | { ok: false; error: string }> {

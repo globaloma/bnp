@@ -25,6 +25,7 @@ import { createOrder, deleteOrderGroups } from "./actions";
 import type { ActionResult } from "@/lib/schemas/order";
 import { OrderDetail } from "./order-detail";
 import { ImportOrdersDialog } from "./import-orders-dialog";
+import { MonthlySummaryDialog } from "./monthly-summary-dialog";
 import { DeliveryPicker, choiceFee, type DeliveryChoice } from "./delivery-picker";
 import { useGigQuote } from "@/lib/use-gig-quote";
 import type { DeliveryOptions } from "@/lib/delivery-methods";
@@ -43,12 +44,14 @@ export function OrdersClient({
   restricted,
   chargesVat,
   deliveryOptions,
+  autoSummaryEmail,
 }: {
   orders: Order[];
   products: Product[];
   restricted: boolean;
   chargesVat: boolean;
   deliveryOptions: Partial<Record<WarehouseLocation, DeliveryOptions>>;
+  autoSummaryEmail: boolean;
 }) {
   const [statusFilter, setStatusFilter] = useState<"All" | OrderStatus>("All");
   const [paymentFilter, setPaymentFilter] = useState<"All" | OrderPaymentStatus>("All");
@@ -183,6 +186,7 @@ export function OrdersClient({
         </div>
 
         <div className="flex flex-wrap gap-2">
+        <MonthlySummaryDialog orders={orders} autoEmail={autoSummaryEmail} />
         <ImportOrdersDialog products={products} disabled={restricted} />
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger render={<Button size="lg" disabled={restricted} />}>
