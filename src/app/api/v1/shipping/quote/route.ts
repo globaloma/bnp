@@ -2,7 +2,8 @@ import { z } from "zod";
 import { authenticateApiKey, hasScope } from "@/lib/api/auth";
 import { apiError, apiOk } from "@/lib/api/respond";
 import { liveGigFee } from "@/lib/delivery-pricing";
-import { methodLabel } from "@/lib/delivery-methods";
+import { isCarrierMethod, methodLabel } from "@/lib/delivery-methods";
+import { gigConfigured } from "@/lib/gig";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { withinLimit } from "@/lib/spam-guard";
 import { LOCATIONS, type WarehouseLocation } from "@/types/db";
@@ -55,14 +56,17 @@ export async function POST(req: Request): Promise<Response> {
     return apiError(400, "zone_required", "`zone` is required for this delivery method.");
   }
 
+  const admin = createAdminClient();
   let fee: number | null;
-  if (method === "gig") {
+  // Same rule as checkout (priceDelivery): live GIG when it's connected,
+  // otherwise GIG falls back to its uploaded rate card like any carrier.
+  if (method === "gig" && gigConfigured() && hub !== "USA") {
     fee = await liveGigFee(hub, zone ?? "", weightKg);
     if (fee === null) {
       return apiError(422, "not_priceable", "GIG couldn't price this shipment. Try another method or zone.");
     }
   } else {
-    const { data, error } = await createAdminClient().rpc("delivery_quote", {
+    const { data, error } = await admin.rpc("delivery_quote", {
       p_method: method,
       p_hub: hub,
       p_zone: zone ?? null,
@@ -78,9 +82,16 @@ export async function POST(req: Request): Promise<Response> {
     fee = Number(data);
   }
 
+  // Name custom carriers from the registry (e.g. "DHL"), not a titlecased code.
+  let label = methodLabel(method);
+  if (isCarrierMethod(method)) {
+    const { data: carrier } = await admin.from("carriers").select("label").eq("code", method).maybeSingle();
+    if (carrier?.label) label = carrier.label;
+  }
+
   return apiOk({
     method,
-    label: methodLabel(method),
+    label,
     hub,
     zone: zone ?? null,
     weightKg,

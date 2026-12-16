@@ -3,9 +3,9 @@
 The BNP API lets your systems price shipments and (soon) submit and track orders
 for fulfilment from BNP's warehouses. This document covers **v1**.
 
-> **Status.** The shipping **quote** endpoint is live. Order submission,
-> shipment retrieval and status tracking are on the roadmap (see
-> [Roadmap](#roadmap)); the shapes below for those may change.
+> **Status.** Shipping **options** and **quote** are available for
+> sandbox testing with a `bnp_test_` key. Order submission, shipment retrieval
+> and status tracking are on the roadmap (see [Roadmap](#roadmap)).
 
 - **Base URL:** `https://bnpfulfillment.com/api/v1` *(confirm your exact host)*
 - **Format:** JSON request and response bodies; UTF-8.
@@ -60,12 +60,72 @@ Errors use a stable shape and an HTTP status code:
 **Rate limits:** up to **120 requests/minute per key**. Over the limit returns
 `429`; back off and retry.
 
-**Scopes:** keys are granted specific scopes. The quote endpoint needs
+**Scopes:** keys are granted specific scopes. Both shipping endpoints need
 `shipping:quote`.
 
 ---
 
 ## Endpoints
+
+### List shipping options
+
+`GET /api/v1/shipping/options?hub={hub}`
+
+Lists every delivery method you can quote from one warehouse, and the exact
+`zone` values each accepts. Call it first (and cache it for a few hours) so
+your checkout only offers destinations BNP can deliver to.
+
+**Scope:** `shipping:quote` · **Rate limit:** 60 requests/minute per key
+
+| Query  | Required | Notes |
+|--------|----------|-------|
+| `hub`  | yes      | `Abuja`, `Lagos` or `USA`. |
+
+Each method has a `pricing` type:
+
+| `pricing`             | Meaning |
+|-----------------------|---------|
+| `free`                | No charge (e.g. `walk_in` collection at Abuja). No zone needed. |
+| `flat_by_zone`        | One fixed fee per zone, shown as `fee`. |
+| `live_by_weight`      | Priced live by the carrier from the weight. Zones listed; get the fee from the quote endpoint. |
+| `rate_card_by_weight` | Fixed fees by weight band (`minKg` inclusive, `maxKg` exclusive), shown in `weightBands`. |
+
+**Response** `200 OK` (abridged)
+
+```json
+{
+  "data": {
+    "hub": "Lagos",
+    "currency": "NGN",
+    "environment": "test",
+    "methods": [
+      {
+        "method": "bnp_dispatch",
+        "label": "BNP Dispatch",
+        "pricing": "flat_by_zone",
+        "zones": [{ "zone": "Lagos Zone 1", "coverage": "Lagos Island, VI, Lekki Phase 1", "note": "Next day", "fee": 3000 }]
+      },
+      {
+        "method": "gig",
+        "label": "GIG Logistics",
+        "pricing": "live_by_weight",
+        "zones": [{ "zone": "Ikeja" }, { "zone": "Lekki" }]
+      },
+      {
+        "method": "ups",
+        "label": "UPS",
+        "pricing": "rate_card_by_weight",
+        "zones": [{ "zone": "USA", "weightBands": [{ "minKg": 0, "maxKg": 1, "fee": 45000 }] }]
+      }
+    ]
+  }
+}
+```
+
+The quote endpoint is always the final word on price; treat fees here as a
+guide for building your menus.
+
+---
 
 ### Get a shipping quote
 
@@ -83,7 +143,7 @@ identically for test and live keys.
 |------------|--------|----------|-------|
 | `method`   | string | yes      | Delivery method/carrier code, e.g. `gig`, `bnp_dispatch`, `ups`, or a custom carrier code BNP has configured. `walk_in` is free pickup; `own_rider` is not priceable here. |
 | `hub`      | string | yes      | Origin warehouse: `Abuja`, `Lagos` or `USA`. |
-| `zone`     | string | conditional | Destination zone/area. Required for all methods except `walk_in`. |
+| `zone`     | string | conditional | Destination zone, exactly as listed by [List shipping options](#list-shipping-options). Required for all methods except `walk_in`. |
 | `weightKg` | number | no       | Shipment weight in kg (default `0`). Used by weight-priced carriers such as GIG. |
 
 **Example**
@@ -92,7 +152,7 @@ identically for test and live keys.
 curl -X POST https://bnpfulfillment.com/api/v1/shipping/quote \
   -H "Authorization: Bearer bnp_test_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" \
   -H "Content-Type: application/json" \
-  -d '{ "method": "gig", "hub": "Lagos", "zone": "Ikeja", "weightKg": 2.5 }'
+  -d '{ "method": "bnp_dispatch", "hub": "Lagos", "zone": "Lagos Zone 1" }'
 ```
 
 **Response** `200 OK`
@@ -100,12 +160,12 @@ curl -X POST https://bnpfulfillment.com/api/v1/shipping/quote \
 ```json
 {
   "data": {
-    "method": "gig",
-    "label": "GIG Logistics",
+    "method": "bnp_dispatch",
+    "label": "BNP Dispatch",
     "hub": "Lagos",
-    "zone": "Ikeja",
-    "weightKg": 2.5,
-    "fee": 3500,
+    "zone": "Lagos Zone 1",
+    "weightKg": 0,
+    "fee": 3000,
     "currency": "NGN",
     "environment": "test"
   }
