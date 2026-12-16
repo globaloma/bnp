@@ -7,7 +7,7 @@ for fulfilment from BNP's warehouses. This document covers **v1**.
 > sandbox testing with a `bnp_test_` key. Order submission, shipment retrieval
 > and status tracking are on the roadmap (see [Roadmap](#roadmap)).
 
-- **Base URL:** `https://bnpfulfillment.com/api/v1` *(confirm your exact host)*
+- **Base URL:** `https://bnpfulfillment.com/api/v1`
 - **Format:** JSON request and response bodies; UTF-8.
 - **Currency:** all amounts are in Nigerian Naira (NGN), as whole Naira.
 
