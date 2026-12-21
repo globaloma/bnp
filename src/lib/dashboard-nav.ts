@@ -25,6 +25,7 @@ import {
   Receipt,
   Ruler,
   Banknote,
+  KeyRound,
 } from "lucide-react";
 
 export type DashboardNavItem = {
@@ -44,6 +45,7 @@ export const dashboardNav: DashboardNavItem[] = [
   { href: "/dashboard/returns", label: "Returns & claims", icon: Undo2 },
   { href: "/dashboard/reports", label: "Reports", icon: FileBarChart },
   { href: "/dashboard/alerts", label: "Alerts", icon: Bell },
+  { href: "/dashboard/developers", label: "API keys", icon: KeyRound },
 ];
 
 export const fcDashboardNav: DashboardNavItem[] = [

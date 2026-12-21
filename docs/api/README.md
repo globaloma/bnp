@@ -28,9 +28,11 @@ Authorization: Bearer bnp_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
   - `bnp_live_…` — **production**.
 - A key is shown **once**, when issued. Store it securely (a secrets manager /
   environment variable), never in client-side code or version control. If a key
-  is exposed, ask BNP to revoke it and issue a new one.
+  is exposed, revoke it and create a new one.
 
-To obtain keys, contact your BNP account manager. Start with a **test** key.
+To get a key, sign in to your BNP merchant dashboard and open **API keys**
+in the sidebar. There you can create test and live keys, see when each was last
+used, and revoke any key instantly. Start with a **test** key.
 
 ---
 
