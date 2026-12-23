@@ -217,6 +217,12 @@ function InvoiceRow({ invoice: inv, walletBalance }: { invoice: Invoice; walletB
               <dd className="inline font-semibold text-navy">{naira(Number(inv.delivery_amount))}</dd>
             </div>
           ) : null}
+          {Number(inv.vat_amount) > 0 ? (
+            <div className="flex justify-between gap-3 sm:block">
+              <dt className="inline">VAT: </dt>
+              <dd className="inline font-semibold text-navy">{naira(Number(inv.vat_amount))}</dd>
+            </div>
+          ) : null}
         </dl>
       )}
       {inv.status !== "pending" ? (

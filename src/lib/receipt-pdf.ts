@@ -13,19 +13,19 @@ import { buildReceiptShareMessage, normalizeNigerianPhone } from "@/lib/receipt"
 // their Orders page and by fulfillment centers on theirs. Runs in the
 // browser: jsPDF draws the file client-side.
 
-const NAVY: [number, number, number] = [15, 42, 68];
 const GRAPHITE: [number, number, number] = [69, 85, 104];
-const MIST: [number, number, number] = [138, 151, 168];
-const STONE: [number, number, number] = [234, 228, 216];
-const GOLD: [number, number, number] = [232, 160, 32];
 const SUCCESS: [number, number, number] = [34, 160, 90];
-const DESTRUCTIVE: [number, number, number] = [214, 59, 59];
+const DESTRUCTIVE: [number, number, number] = [230, 20, 20];
+// The invoice look: near-black text on a light grey page with grey rules.
+const INK: [number, number, number] = [17, 17, 17];
+const PAGE: [number, number, number] = [244, 244, 244];
+const RULE: [number, number, number] = [200, 200, 200];
 
 // jsPDF's built-in fonts only cover WinAnsi and have no Naira glyph - it
 // renders as a broken box. "NGN" reads clearly on a printed/PDF receipt
 // without pulling in a custom embedded font just for one character.
 function nairaPdf(amount: number): string {
-  return `NGN ${Math.round(amount).toLocaleString("en-NG")}`;
+  return `NGN ${amount.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 // Shared receipt links stay valid for a year, long enough for any customer
@@ -55,207 +55,202 @@ export function buildReceiptPdf({
   const doc = new jsPDF();
   const left = 14;
   const right = 196;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeightAll = doc.internal.pageSize.getHeight();
 
-  // Logo (icon with the name underneath), contact details beside it.
-  const logoHeight = 25;
+  // Light grey page, as on the invoice BNP uses with customers.
+  doc.setFillColor(...PAGE);
+  doc.rect(0, 0, pageWidth, pageHeightAll, "F");
+
+  // Logo on a white tile, company name and contact details beside it.
+  doc.setFillColor(255, 255, 255);
+  doc.roundedRect(left, 9, 24, 24, 2, 2, "F");
+  const logoHeight = 21;
   const logoWidth = (logoHeight * RECEIPT_LOGO.width) / RECEIPT_LOGO.height;
-  doc.addImage(RECEIPT_LOGO.dataUrl, "JPEG", left, 11, logoWidth, logoHeight);
+  doc.addImage(RECEIPT_LOGO.dataUrl, "JPEG", left + (24 - logoWidth) / 2, 10.5, logoWidth, logoHeight);
 
-  const contactX = left + logoWidth + 6;
+  const contactX = left + 30;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(14);
+  doc.setTextColor(...INK);
+  doc.text(`${company.name} Centre`, contactX, 15);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
   doc.setTextColor(...GRAPHITE);
-  doc.text(company.website, contactX, 20);
-  doc.text(company.email, contactX, 24.5);
-  doc.text(company.phoneDisplay, contactX, 29);
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
-  doc.setTextColor(...NAVY);
-  doc.text("Invoice", right, 20, { align: "right" });
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
-  doc.setTextColor(...GRAPHITE);
-  doc.text("Headquarters", right, 26, { align: "right" });
-  doc.text(company.primaryHub.area, right, 30.5, { align: "right" });
-  doc.text(company.primaryHub.city, right, 35, { align: "right" });
-
-  doc.setDrawColor(...STONE);
-  doc.line(left, 40, right, 40);
-
-  if (merchantName) {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(...MIST);
-    doc.text("SOLD BY", left, 47);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(...NAVY);
-    doc.text(merchantName, left, 52);
-  }
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
-  doc.text(`Order number: ${orderRef}`, right, 47, { align: "right" });
-
-  const canvas = document.createElement("canvas");
-  JsBarcode(canvas, orderRef, { format: "CODE128", displayValue: false, height: 40, margin: 0 });
-  const barcodeWidth = 55;
-  const barcodeHeight = 11;
-  doc.addImage(
-    canvas.toDataURL("image/png"),
-    "PNG",
-    right - barcodeWidth,
-    50,
-    barcodeWidth,
-    barcodeHeight,
-  );
-
-  let y = 70;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(...MIST);
-  doc.text("SHIPPED TO", left, y);
-  doc.text("DATE CREATED", 90, y);
-  doc.text("TOTAL TO PAY", right, y, { align: "right" });
-  y += 5.5;
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
-  doc.text(first.customer_name, left, y);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
-  doc.setTextColor(...GRAPHITE);
-  doc.text(formatDate(first.placed_at), 90, y);
+  doc.text(company.website, contactX, 20.5);
+  doc.text(company.email.toUpperCase(), contactX, 25);
+  doc.text(company.phone, contactX, 29.5);
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(15);
-  doc.setTextColor(...NAVY);
-  doc.text(nairaPdf(total), right, y, { align: "right" });
+  doc.setTextColor(...INK);
+  doc.text("Invoice", right, 15, { align: "right" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(...GRAPHITE);
+  doc.text("Headquarters,", right, 20.5, { align: "right" });
+  doc.text(company.primaryHub.address, right, 25, { align: "right" });
+  doc.text(`Order number : #${orderRef}`, right, 31, { align: "right" });
 
-  let leftY = y + 5;
+  const canvas = document.createElement("canvas");
+  JsBarcode(canvas, orderRef, { format: "CODE128", displayValue: false, height: 40, margin: 0 });
+  const barcodeWidth = 40;
+  const barcodeHeight = 9;
+  doc.addImage(canvas.toDataURL("image/png"), "PNG", right - barcodeWidth, 33.5, barcodeWidth, barcodeHeight);
+
+  doc.setDrawColor(...RULE);
+  doc.line(left, 48, right, 48);
+
+  // Shipped to | date and status | total to pay.
+  let y = 55;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(...GRAPHITE);
+  doc.text("Shipped To:", left, y);
+  doc.text(`Date Created:  ${formatDate(first.placed_at)}`, 80, y);
+  doc.text("Total to Pay", right, y, { align: "right" });
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(...INK);
+  doc.text(first.customer_name, left, y + 5);
+  let leftY = y + 10;
+  if (first.customer_phone) {
+    doc.text(first.customer_phone, left, leftY);
+    leftY += 5;
+  }
   if (first.delivery_address) {
-    const addressLines = doc.splitTextToSize(first.delivery_address, 70);
+    const addressLines = doc.splitTextToSize(first.delivery_address, 60);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
     doc.setTextColor(...GRAPHITE);
     doc.text(addressLines, left, leftY);
     leftY += addressLines.length * 4;
   }
-  if (first.customer_phone) {
-    doc.text(first.customer_phone, left, leftY);
-    leftY += 4;
+  if (merchantName) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(...GRAPHITE);
+    doc.text(`Sold by: ${merchantName}`, left, leftY);
+    leftY += 4.5;
   }
 
+  const statusText =
+    first.payment_status === "paid" ? "Paid" : first.payment_status === "failed" ? "Payment failed" : "Unpaid";
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(...MIST);
-  doc.text("STATUS", 90, y + 5);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
+  doc.setFontSize(8.5);
+  doc.setTextColor(...GRAPHITE);
+  doc.text("Status :", 80, y + 5);
   doc.setTextColor(...(first.payment_status === "paid" ? SUCCESS : DESTRUCTIVE));
-  doc.text(
-    first.payment_status === "paid" ? "Paid" : first.payment_status === "failed" ? "Payment failed" : "Unpaid",
-    90,
-    y + 9.5,
-  );
+  doc.text(statusText, 80 + doc.getTextWidth("Status :  "), y + 5);
 
-  let rightY = y + 6;
-  if (payUrl) {
-    const btnWidth = 32;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(15);
+  doc.setTextColor(...INK);
+  doc.text(nairaPdf(total), right, y + 6.5, { align: "right" });
+
+  let rightY = y + 10;
+  if (payUrl && first.payment_status !== "paid") {
+    const btnWidth = 24;
     const btnHeight = 7;
-    doc.setFillColor(...GOLD);
+    doc.setFillColor(...INK);
     doc.roundedRect(right - btnWidth, rightY, btnWidth, btnHeight, 1.5, 1.5, "F");
-    doc.setFont("helvetica", "bold");
+    doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
     doc.setTextColor(255, 255, 255);
     doc.text("Pay online", right - btnWidth / 2, rightY + 4.7, { align: "center" });
     doc.link(right - btnWidth, rightY, btnWidth, btnHeight, { url: payUrl });
-    rightY += btnHeight + 4;
+    rightY += btnHeight + 2;
   }
 
-  y = Math.max(leftY, y + 14, rightY) + 4;
-  doc.setDrawColor(...STONE);
+  y = Math.max(leftY, rightY, y + 14) + 3;
+  doc.setDrawColor(...RULE);
   doc.line(left, y, right, y);
   y += 7;
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(...MIST);
-  doc.text("ITEM DETAIL", left, y);
-  doc.text("QTY", 130, y, { align: "center" });
-  doc.text("RATE", 163, y, { align: "right" });
-  doc.text("AMOUNT", right, y, { align: "right" });
-  y += 3;
-  doc.setDrawColor(...STONE);
+  doc.setFontSize(7.5);
+  doc.setTextColor(...GRAPHITE);
+  doc.text("ITEM DETAIL", left + 1, y);
+  doc.text("QTY", 129, y);
+  doc.text("RATE", 153, y);
+  doc.text("AMOUNT", 177, y);
+  y += 3.5;
+  doc.setDrawColor(...RULE);
   doc.line(left, y, right, y);
-  y += 6;
+  y += 9;
 
   for (const line of lines) {
-    const nameLines = doc.splitTextToSize(line.product_name, 95);
+    const nameLines = doc.splitTextToSize(line.product_name, 105);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9.5);
-    doc.setTextColor(...NAVY);
-    doc.text(nameLines, left, y);
-    doc.setTextColor(...GRAPHITE);
-    doc.text(String(line.quantity), 130, y, { align: "center" });
-    doc.text(nairaPdf(line.unit_price), 163, y, { align: "right" });
-    doc.setTextColor(...NAVY);
-    doc.text(nairaPdf(line.total), right, y, { align: "right" });
-    y += Math.max(nameLines.length, 1) * 5 + 2;
+    doc.setTextColor(...INK);
+    doc.text(nameLines, left + 1, y);
+    doc.text(String(line.quantity), 129, y);
+    doc.text(nairaPdf(line.unit_price), 153, y);
+    doc.text(nairaPdf(line.subtotal), right - 1, y, { align: "right" });
+    y += Math.max(nameLines.length, 1) * 5 + 8;
   }
 
-  doc.setDrawColor(...STONE);
+  y -= 4;
+  doc.setDrawColor(...RULE);
   doc.line(left, y, right, y);
-  y += 7;
+  y += 8;
 
-  const totalsRow = (label: string, value: string, bold = false) => {
-    doc.setFont("helvetica", bold ? "bold" : "normal");
-    doc.setFontSize(bold ? 12 : 9.5);
-    doc.setTextColor(...(bold ? NAVY : GRAPHITE));
-    doc.text(label, 140, y);
-    doc.text(value, right, y, { align: "right" });
-    y += bold ? 7 : 6;
+  const totalsRow = (label: string, value: string) => {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9.5);
+    doc.setTextColor(...INK);
+    doc.text(label, 127, y);
+    doc.text(value, right - 1, y, { align: "right" });
+    y += 8.5;
   };
 
   totalsRow("Subtotal", nairaPdf(subtotal));
   if (discount > 0) totalsRow("Discount", `-${nairaPdf(discount)}`);
   if (vat > 0) totalsRow(`Tax : VAT (${first.vat_rate}%)`, nairaPdf(vat));
   if (delivery > 0) totalsRow("Shipping Fee", nairaPdf(delivery));
-  doc.setDrawColor(...STONE);
-  doc.line(140, y - 4, right, y - 4);
-  totalsRow("Total", nairaPdf(total), true);
+  doc.setDrawColor(...RULE);
+  doc.line(126, y - 4, right, y - 4);
+  y += 3;
+  totalsRow("Total", nairaPdf(total));
+  y -= 2;
+  doc.line(left, y, right, y);
+  y += 7;
 
-  const pageHeight = doc.internal.pageSize.getHeight();
-  if (company.bankAccount) {
-    // Sits just above the footer. A receipt long enough to reach it
-    // leaves the section off rather than overlapping the totals.
-    const bankY = Math.max(y + 6, pageHeight - 46);
-    if (bankY + 16 < pageHeight - 22) {
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
-      doc.setTextColor(...MIST);
-      doc.text("PAYMENT DETAILS", left, bankY);
-      doc.setFontSize(9);
-      doc.setTextColor(...GRAPHITE);
-      doc.text(`Bank: ${company.bankAccount.bankName}`, left, bankY + 5.5);
-      doc.text(`Account number: ${company.bankAccount.accountNumber}`, left, bankY + 10.5);
-      doc.text(`Account name: ${company.bankAccount.accountName}`, left, bankY + 15.5);
-    }
+  const pageHeight = pageHeightAll;
+  if (company.bankAccount && y + 20 < pageHeight - 24) {
+    const bank = company.bankAccount;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...INK);
+    doc.text("Pay with bank transfer:", left, y);
+    doc.setTextColor(...GRAPHITE);
+    const rows: [string, string][] = [
+      ["Bank:", bank.bankName],
+      ["Acc. No:", bank.accountNumber],
+      ["Acc. Name:", bank.accountName],
+    ];
+    rows.forEach(([label, value], i) => {
+      doc.text(label, left, y + 5.5 + i * 5);
+      doc.text(value, left + 20, y + 5.5 + i * 5);
+    });
   }
 
-  doc.setDrawColor(...STONE);
+  doc.setDrawColor(...RULE);
   doc.line(left, pageHeight - 22, right, pageHeight - 22);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
-  doc.setTextColor(...GRAPHITE);
-  doc.text("Thank you for doing business with us", 105, pageHeight - 15, { align: "center" });
+  doc.setTextColor(...INK);
+  doc.text("Thank you for doing business with us", 105, pageHeight - 16, { align: "center" });
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(...MIST);
-  doc.text(company.website, 105, pageHeight - 10, { align: "center" });
+  doc.setFontSize(8.5);
+  doc.setTextColor(...GRAPHITE);
+  doc.text(company.website, 105, pageHeight - 11, { align: "center" });
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.5);
+  doc.setTextColor(...INK);
+  doc.text("Page 1", 105, pageHeight - 6, { align: "center" });
 
   return doc;
 }

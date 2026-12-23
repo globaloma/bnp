@@ -45,3 +45,4 @@ next-env.d.ts
 # Local work documents (kept on disk, not in the repo)
 /*.docx
 /PHOTO-*.jpg
+/*.pdf

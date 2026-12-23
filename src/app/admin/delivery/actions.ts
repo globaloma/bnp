@@ -16,7 +16,7 @@ const hub = z.enum(["Abuja", "Lagos", "USA"]);
 const zoneSchema = z.object({
   id: z.string().uuid().optional(),
   hub,
-  name: z.string().trim().min(1, "Give the zone a name").max(80),
+  name: z.string().trim().min(1, "Give the area a name").max(80),
   coverage: z.string().trim().max(300),
   rate: z.coerce.number().min(0, "Enter a rate of 0 or more").max(10_000_000),
   note: z.string().trim().max(200),
@@ -40,10 +40,106 @@ export async function saveDispatchZone(input: z.input<typeof zoneSchema>): Promi
     ? await supabase.from("dispatch_zones").update(row).eq("id", z0.id)
     : await supabase.from("dispatch_zones").insert({ ...row, sort: 99 });
   if (error) {
-    return { ok: false, error: error.code === "23505" ? "There's already a zone with that name." : error.message };
+    return { ok: false, error: error.code === "23505" ? "There's already an area with that name." : error.message };
   }
   revalidatePath("/admin/delivery");
   return { ok: true };
+}
+
+const areaRow = z.object({
+  area: z.string().trim().min(1, "area is empty").max(80),
+  price: z
+    .string()
+    .transform((v) => Number(v.replace(/[^0-9.]/g, "")))
+    .pipe(z.number().min(0, "price must be 0 or more").max(10_000_000)),
+  zone: z.string().trim().max(300).optional().default(""),
+  note: z.string().trim().max(200).optional().default(""),
+});
+
+/**
+ * BNP Dispatch areas from a CSV: area,price[,zone][,note]. Each area is added
+ * or updated (matched by name, ignoring case). Rows with no price are skipped,
+ * so a "not covered" list can sit in the same sheet. With `replace`, areas in
+ * this hub that aren't in the file are switched off.
+ */
+export async function uploadDispatchAreas(
+  hubName: string,
+  rows: Record<string, string>[],
+  replace: boolean,
+): Promise<Result> {
+  const hubParsed = hub.safeParse(hubName);
+  if (!hubParsed.success) return { ok: false, error: "Unknown warehouse." };
+  if (rows.length === 0) return { ok: false, error: "The file has no rows." };
+  if (rows.length > 1000) return { ok: false, error: "Upload at most 1,000 areas at a time." };
+
+  // Accept common header spellings: Area/Location/Name, Price/Rate/Fee.
+  const pick = (r: Record<string, string>, keys: string[]) => {
+    for (const [k, v] of Object.entries(r)) {
+      if (keys.includes(k.trim().toLowerCase())) return (v ?? "").toString();
+    }
+    return "";
+  };
+
+  const parsed: z.output<typeof areaRow>[] = [];
+  let skipped = 0;
+  for (const [i, r] of rows.entries()) {
+    const raw = {
+      area: pick(r, ["area", "location", "name", "area name"]),
+      price: pick(r, ["price", "rate", "fee", "price_ngn", "rate_ngn", "price (ngn)"]),
+      zone: pick(r, ["zone", "group", "coverage"]),
+      note: pick(r, ["note", "notes"]),
+    };
+    if (!raw.area.trim() && !raw.price.trim()) continue;
+    if (!raw.price.replace(/[^0-9.]/g, "")) {
+      skipped++;
+      continue;
+    }
+    const row = areaRow.safeParse(raw);
+    if (!row.success) return { ok: false, error: `Row ${i + 2}: ${row.error.issues[0].message}` };
+    parsed.push(row.data);
+  }
+  if (parsed.length === 0) return { ok: false, error: "No rows had an area and a price. Columns: area, price." };
+
+  const supabase = await createClient();
+  const { data: existing, error: readError } = await supabase
+    .from("dispatch_zones")
+    .select("id, name")
+    .eq("hub", hubParsed.data);
+  if (readError) return { ok: false, error: readError.message };
+  const byName = new Map((existing ?? []).map((e) => [e.name.toLowerCase(), e.id as string]));
+
+  const seen = new Set<string>();
+  let added = 0;
+  let updated = 0;
+  for (const [i, a] of parsed.entries()) {
+    const key = a.area.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const row = { coverage: a.zone || null, rate: a.price, note: a.note || null, active: true, sort: i + 1 };
+    const id = byName.get(key);
+    const { error } = id
+      ? await supabase.from("dispatch_zones").update(row).eq("id", id)
+      : await supabase.from("dispatch_zones").insert({ ...row, hub: hubParsed.data, name: a.area });
+    if (error) return { ok: false, error: `${a.area}: ${error.message}` };
+    if (id) updated++;
+    else added++;
+  }
+
+  let switchedOff = 0;
+  if (replace) {
+    const off = (existing ?? []).filter((e) => !seen.has(e.name.toLowerCase())).map((e) => e.id as string);
+    if (off.length) {
+      const { error } = await supabase.from("dispatch_zones").update({ active: false }).in("id", off);
+      if (error) return { ok: false, error: error.message };
+      switchedOff = off.length;
+    }
+  }
+
+  revalidatePath("/admin/delivery");
+  const parts = [`${added} added`, `${updated} updated`];
+  if (switchedOff) parts.push(`${switchedOff} switched off`);
+  if (skipped) parts.push(`${skipped} without a price skipped`);
+  return { ok: true, message: `${hubParsed.data} areas: ${parts.join(", ")}.` };
 }
 
 const rateRow = z

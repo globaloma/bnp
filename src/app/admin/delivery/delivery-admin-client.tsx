@@ -15,6 +15,7 @@ import {
   saveDeliverySettings,
   saveDispatchZone,
   switchOffCarrier,
+  uploadDispatchAreas,
   testGig,
   uploadRateCard,
 } from "./actions";
@@ -45,24 +46,56 @@ export type RateCardRow = {
 const fieldClass =
   "h-9 w-full rounded-md border border-stone bg-white px-2.5 text-sm text-navy outline-none focus:border-teal focus:ring-2 focus:ring-teal/20";
 
+const AREA_TEMPLATE =
+  "area,price,zone,note\n" +
+  "Maitama,4000,Zone A,\n" +
+  "Gwarinpa,5500,Zone B,Price can vary with the exact drop-off\n";
+
 export function DispatchZones({ zones }: { zones: ZoneRow[] }) {
   const [adding, setAdding] = useState<WarehouseLocation | null>(null);
   const hubs: WarehouseLocation[] = ["Abuja", "Lagos"];
+
+  function downloadTemplate() {
+    const url = URL.createObjectURL(new Blob([AREA_TEMPLATE], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "delivery-areas-template.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
+    <div>
+      <p className="mb-3 text-xs text-graphite">
+        Upload a CSV with the columns <span className="font-mono">area, price</span> (and optionally{" "}
+        <span className="font-mono">zone, note</span>). Areas are matched by name: new ones are added and existing
+        ones get the new price. Rows with no price are skipped.{" "}
+        <button type="button" onClick={downloadTemplate} className="inline-flex items-center gap-1 font-semibold text-teal-700 hover:underline">
+          <Download className="size-3" /> Template
+        </button>
+      </p>
     <div className="grid gap-4 lg:grid-cols-2">
       {hubs.map((hub) => (
         <div key={hub} className="rounded-lg border border-stone bg-card">
-          <div className="flex items-center justify-between border-b border-stone px-4 py-2.5">
-            <span className="font-semibold text-navy">{hub}</span>
-            <button
-              type="button"
-              onClick={() => setAdding(hub)}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:underline"
-            >
-              <Plus className="size-3.5" /> Add zone
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone px-4 py-2.5">
+            <span className="font-semibold text-navy">
+              {hub}{" "}
+              <span className="text-xs font-normal text-mist">
+                {zones.filter((z) => z.hub === hub && z.active).length} areas
+              </span>
+            </span>
+            <div className="flex items-center gap-3">
+              <AreaUpload hub={hub} />
+              <button
+                type="button"
+                onClick={() => setAdding(hub)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:underline"
+              >
+                <Plus className="size-3.5" /> Add area
+              </button>
+            </div>
           </div>
-          <div className="divide-y divide-stone">
+          <div className="max-h-[32rem] divide-y divide-stone overflow-y-auto">
             {zones
               .filter((z) => z.hub === hub)
               .map((z) => (
@@ -79,6 +112,61 @@ export function DispatchZones({ zones }: { zones: ZoneRow[] }) {
         </div>
       ))}
     </div>
+    </div>
+  );
+}
+
+function AreaUpload({ hub }: { hub: WarehouseLocation }) {
+  const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
+  const [replace, setReplace] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  function onFile(file: File) {
+    Papa.parse<Record<string, string>>(file, {
+      header: true,
+      skipEmptyLines: true,
+      complete: (parsed) => {
+        startTransition(async () => {
+          const result = await uploadDispatchAreas(hub, parsed.data, replace);
+          if (result.ok) {
+            toast.success(result.message ?? "Areas uploaded.");
+            router.refresh();
+          } else {
+            toast.error(result.error);
+          }
+          if (input.current) input.current.value = "";
+        });
+      },
+      error: (err) => toast.error(err.message),
+    });
+  }
+
+  return (
+    <span className="inline-flex items-center gap-2">
+      <label className="inline-flex items-center gap-1 text-[11px] text-graphite" title="Switch off areas that aren't in the file">
+        <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} className="size-3.5" />
+        Replace list
+      </label>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => input.current?.click()}
+        className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:underline disabled:opacity-50"
+      >
+        <Upload className="size-3.5" /> {pending ? "Uploading" : "Upload CSV"}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept=".csv,text/csv"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onFile(f);
+        }}
+      />
+    </span>
   );
 }
 
@@ -111,7 +199,7 @@ function ZoneEditor({ zone, startOpen = false, onClose }: { zone: ZoneRow; start
         active,
       });
       if (result.ok) {
-        toast.success(zone.id ? "Zone saved." : "Zone added.");
+        toast.success(zone.id ? "Area saved." : "Area added.");
         close();
         router.refresh();
       } else {
@@ -148,20 +236,20 @@ function ZoneEditor({ zone, startOpen = false, onClose }: { zone: ZoneRow; start
       <input
         value={draft.name}
         onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-        placeholder="Zone name, e.g. Abuja Zone 4"
+        placeholder="Area, e.g. Maitama"
         className={fieldClass}
       />
       <input
         value={draft.rate}
         onChange={(e) => setDraft({ ...draft, rate: e.target.value.replace(/[^0-9.]/g, "") })}
         inputMode="decimal"
-        placeholder="Rate (₦)"
+        placeholder="Price (₦)"
         className={fieldClass}
       />
       <input
         value={draft.coverage}
         onChange={(e) => setDraft({ ...draft, coverage: e.target.value })}
-        placeholder="Areas covered"
+        placeholder="Zone on the price list (optional), e.g. Zone A"
         className={cn(fieldClass, "sm:col-span-2")}
       />
       <input
@@ -184,7 +272,7 @@ function ZoneEditor({ zone, startOpen = false, onClose }: { zone: ZoneRow; start
             disabled={pending}
             className="ml-auto text-xs font-semibold text-graphite hover:underline"
           >
-            {zone.active ? "Switch this zone off" : "Switch this zone on"}
+            {zone.active ? "Switch this area off" : "Switch this area on"}
           </button>
         ) : null}
       </div>

@@ -50,6 +50,8 @@ export type InvoiceStatement = {
   /** Standard restock add-on: a flat fee per restock shipment over the threshold (0041). */
   restock: { amount: number; shipments: number; fee: number; threshold: number };
   delivery: { amount: number; bnpFronted: number; lines: StatementDeliveryLine[] };
+  /** VAT on BNP's own charges (storage, fulfillment, restock), not on delivery (0052). */
+  vat: { rate: number; amount: number };
   total: number;
   walletBalance: number;
   /** Enterprise: detail lives in `lines` (from invoice_lines), not the fixed sections above. */
@@ -157,6 +159,7 @@ export async function buildInvoiceStatement(
       fulfillment: { rate: 0, salesValue: 0, amount: 0, lines: [] },
       restock: { amount: 0, shipments: 0, fee: 0, threshold: 0 },
       delivery: { amount: 0, bnpFronted: 0, lines: [] },
+      vat: { rate: 0, amount: Number(inv.vat_amount ?? 0) },
       total: Number(inv.total),
       walletBalance: Number(partner.wallet_balance ?? 0),
       itemized: true,
@@ -176,7 +179,7 @@ export async function buildInvoiceStatement(
       .maybeSingle(),
     supabase
       .from("billing_settings")
-      .select("storage_rate, crate_m2, std_crate_rate, standard_rate, std_restock_fee, std_restock_threshold")
+      .select("storage_rate, crate_m2, std_crate_rate, standard_rate, std_restock_fee, std_restock_threshold, vat_rate")
       .maybeSingle(),
     supabase
       .from("orders")
@@ -281,9 +284,14 @@ export async function buildInvoiceStatement(
     ? Number(opts.invoice.restock_amount ?? 0)
     : restockShipments * restockFee;
 
+  const vatRate = Number(settings?.vat_rate ?? 0.075);
+  const vatAmount = opts.invoice
+    ? Number(opts.invoice.vat_amount ?? 0)
+    : Math.round((storageAmount + fulfillmentAmount + restockAmount) * vatRate * 100) / 100;
+
   const total = opts.invoice
     ? Number(opts.invoice.total)
-    : Math.round((storageAmount + fulfillmentAmount + restockAmount + deliveryAmount) * 100) / 100;
+    : Math.round((storageAmount + fulfillmentAmount + restockAmount + deliveryAmount + vatAmount) * 100) / 100;
 
   return {
     draft,
@@ -311,6 +319,7 @@ export async function buildInvoiceStatement(
     fulfillment: { rate: standardRate, salesValue, amount: fulfillmentAmount, lines: fulfillmentLines },
     restock: { amount: restockAmount, shipments: restockShipments, fee: restockFee, threshold: restockThreshold },
     delivery: { amount: deliveryAmount, bnpFronted, lines: deliveryLines },
+    vat: { rate: opts.invoice && vatAmount === 0 ? 0 : vatRate, amount: vatAmount },
     total,
     walletBalance: Number(partner.wallet_balance ?? 0),
     itemized: false,

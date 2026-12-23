@@ -21,7 +21,8 @@ export async function loadDeliveryOptions(
       .select("name, coverage, rate, note")
       .eq("hub", hub)
       .eq("active", true)
-      .order("sort"),
+      // Areas, listed A to Z so they are easy to find.
+      .order("name"),
     supabase
       .from("delivery_rate_cards")
       .select("carrier, destination_zone, weight_min_kg, weight_max_kg, rate, effective_from, effective_to")

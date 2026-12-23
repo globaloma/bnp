@@ -79,7 +79,7 @@ export function CheckoutForm({
     !options || !method
       ? []
       : method === "bnp_dispatch"
-        ? options.dispatchZones.map((z) => ({ value: z.name, label: `${z.name}: ${z.coverage ?? ""}`.trim() }))
+        ? options.dispatchZones.map((z) => ({ value: z.name, label: z.name }))
         : method === "own_rider"
           ? options.ownZones.map((z) => ({ value: z.id, label: `${z.name}, ${z.fee > 0 ? naira(z.fee) : "Free"}` }))
           : carrierZones(options, method).map((z) => ({ value: z, label: z }));

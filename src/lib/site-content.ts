@@ -20,9 +20,15 @@ export const company = {
     address: "Suite 207, Alba Plaza, Jabi, Abuja",
   },
   hours: "Monday to Friday, 8am to 6pm",
-  // Shown on receipt PDFs under "Payment details". Null until the account
-  // details are confirmed; the section stays hidden while it is.
-  bankAccount: null as { bankName: string; accountNumber: string; accountName: string } | null,
+  // Shown on order invoices and monthly invoices under "Pay with bank transfer".
+  bankAccount: {
+    bankName: "UBA",
+    accountNumber: "1023393799",
+    accountName: "Boxandpick Integrated Services",
+  } as { bankName: string; accountNumber: string; accountName: string } | null,
+  // Printed on the monthly fulfillment invoice.
+  tax: { entity: "Box and Pick Integrated Services Ltd", tin: "23295529-0001" },
+  signatory: { name: "Gabriella Umeh", title: "CEO" },
 } as const;
 
 /** Build a WhatsApp click-to-chat link with a prefilled message. */

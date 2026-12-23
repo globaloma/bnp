@@ -39,8 +39,8 @@ export default async function AdminDeliveryPage() {
         description="The prices merchants and store customers see when they choose a delivery."
       />
       <section className="mb-8">
-        <h2 className="mb-1 text-sm font-semibold uppercase tracking-[0.08em] text-graphite">BNP Dispatch zones</h2>
-        <p className="mb-3 text-sm text-graphite">Flat rate per area. Changes apply to new orders straight away.</p>
+        <h2 className="mb-1 text-sm font-semibold uppercase tracking-[0.08em] text-graphite">BNP Dispatch areas</h2>
+        <p className="mb-3 text-sm text-graphite">One price per area. Changes apply to new orders straight away.</p>
         <DispatchZones zones={zoneRows} />
       </section>
       <section className="mb-6">

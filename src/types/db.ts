@@ -150,6 +150,8 @@ export type Invoice = {
   restock_amount: number;
   /** BNP-handled delivery fees billed to the merchant for the period (0029). */
   delivery_amount: number;
+  /** VAT on storage, fulfillment and restock (0052); 0 on earlier invoices. */
+  vat_amount: number;
   total: number;
   /** 'pending' = Enterprise draft awaiting admin review before it's sent (0038). */
   status: "pending" | "unpaid" | "paid" | "void";

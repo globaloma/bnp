@@ -1,312 +1,391 @@
+/* eslint-disable @next/next/no-img-element -- data-URL images that must print */
 import { naira } from "@/lib/format";
-import { methodLabel } from "@/lib/delivery-methods";
+import { company } from "@/lib/site-content";
+import { RECEIPT_LOGO } from "@/lib/receipt-logo";
+import { INVOICE_SIGNATURE } from "@/lib/invoice-signature";
 import type { InvoiceStatement } from "@/lib/invoice-statement";
 
-// A self-contained, print-optimized invoice/statement. The print CSS hides
-// the surrounding dashboard chrome so "Download / Print" yields a clean page.
-// Presentational only (no hooks) so it can render on the server.
+// The monthly fulfillment invoice, laid out like the invoice BNP sends
+// merchants by hand: logo and gold stripe down the left, dark title bar,
+// company / invoice-to blocks, the products delivered line by line, delivery
+// and extra fees, monthly storage, a summary, then payment details and the
+// signature. Print CSS hides the dashboard so "Download / Print" gives a
+// clean page. Presentational only (no hooks) so it renders on the server.
 
-function monthName(period: string) {
+const DARK = "bg-[#2b2a33] text-white";
+const ORANGE = "bg-[#f39a1e] text-white";
+const YELLOW = "bg-[#ffc20e] text-[#2b2a33]";
+
+function monthName(period: string, opts: Intl.DateTimeFormatOptions = { month: "long", year: "numeric" }) {
   const [y, m] = period.slice(0, 7).split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-NG", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-NG", { ...opts, timeZone: "UTC" });
 }
 
-function shortDate(value: string) {
-  return new Date(value).toLocaleDateString("en-NG", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "Africa/Lagos",
-  });
+function dmy(value: string | Date) {
+  return new Date(value).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos" });
 }
 
-const STATUS_STYLE: Record<string, string> = {
-  draft: "bg-teal/10 text-teal-700",
-  pending: "bg-teal/10 text-teal-700",
-  unpaid: "bg-gold/15 text-gold-300",
-  paid: "bg-success/10 text-success",
-  void: "bg-stone text-graphite",
+const STATUS: Record<InvoiceStatement["status"], { label: string; className: string }> = {
+  draft: { label: "Running statement", className: "bg-white/15 text-white" },
+  pending: { label: "Being prepared", className: "bg-white/15 text-white" },
+  unpaid: { label: "Unpaid", className: "bg-[#e11d1d] text-white" },
+  paid: { label: "Paid", className: "bg-[#16a34a] text-white" },
+  void: { label: "Cancelled", className: "bg-white/15 text-white" },
 };
 
 export function InvoiceDocument({ statement }: { statement: InvoiceStatement }) {
   const s = statement;
-  const title = s.draft ? "Statement (this month so far)" : "Invoice";
-  const label =
-    s.status === "draft"
-      ? "Running draft"
-      : s.status === "pending"
-        ? "Being prepared"
-        : s.status === "void"
-          ? "Cancelled"
-          : s.status === "paid"
-            ? "Paid"
-            : "Due";
+  const status = STATUS[s.status];
+  const pct = Math.round(s.fulfillment.rate * 100);
+  const vatPct = Math.round(s.vat.rate * 1000) / 10;
+  const bank = company.bankAccount;
 
   return (
-    <div id="invoice-doc" className="mx-auto max-w-3xl rounded-xl border border-stone bg-white p-6 text-navy sm:p-10">
+    <div
+      id="invoice-doc"
+      className="mx-auto flex max-w-3xl overflow-hidden rounded-xl border border-stone bg-white text-[12px] text-[#2b2a33] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]"
+    >
       {/* Print rules: show only this document, hide dashboard chrome. */}
-      <style>{`@media print{body *{visibility:hidden!important}#invoice-doc,#invoice-doc *{visibility:visible!important}#invoice-doc{position:absolute;left:0;top:0;width:100%;border:0;padding:0;margin:0}.no-print{display:none!important}}`}</style>
+      <style>{`@media print{body *{visibility:hidden!important}#invoice-doc,#invoice-doc *{visibility:visible!important}#invoice-doc{position:absolute;left:0;top:0;width:100%;max-width:none;border:0;border-radius:0;margin:0}.no-print{display:none!important}}`}</style>
 
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-stone pb-5">
-        <div>
-          <div className="font-display text-xl font-bold tracking-tight text-navy">BNP Fulfillment</div>
-          <div className="mt-0.5 text-xs text-graphite">Warehousing, fulfillment &amp; delivery</div>
+      {/* Logo and the gold stripe down the left. */}
+      <aside className="flex w-20 shrink-0 flex-col sm:w-24">
+        <div className="flex items-center justify-center bg-white p-2 pt-4">
+          <img src={RECEIPT_LOGO.dataUrl} alt={company.name} className="w-16 sm:w-20" />
         </div>
-        <div className="text-right">
-          <div className="text-xs font-semibold uppercase tracking-[0.12em] text-graphite">{title}</div>
-          {s.number ? <div className="font-mono text-lg font-bold text-navy">{s.number}</div> : null}
-          <span
-            className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[s.status] ?? ""}`}
-          >
-            {label}
+        <div className="flex-1 bg-[#ffc20e]" />
+      </aside>
+
+      <div className="min-w-0 flex-1 px-4 pt-4 pb-6 sm:px-6">
+        <div className={`flex items-center justify-between gap-3 px-4 py-5 ${DARK}`}>
+          <span className="w-16" />
+          <h1 className="text-center text-sm font-bold tracking-wide text-[#ffc20e]">FULFILMENT INVOICE</h1>
+          <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${status.className}`}>
+            {status.label}
           </span>
         </div>
-      </header>
 
-      <section className="grid gap-4 py-5 text-sm sm:grid-cols-2">
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-graphite">Bill to</div>
-          <div className="mt-1 font-semibold text-navy">{s.partner.businessName}</div>
-          {s.partner.email ? <div className="text-graphite">{s.partner.email}</div> : null}
-          {s.partner.phone ? <div className="text-graphite">{s.partner.phone}</div> : null}
-        </div>
-        <div className="sm:text-right">
-          <dl className="space-y-0.5 text-graphite">
-            <div className="sm:flex sm:justify-end sm:gap-2">
-              <dt>Billing period:</dt>
-              <dd className="font-semibold text-navy">{monthName(s.period)}</dd>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <BarLabel>COMPANY INFO</BarLabel>
+            <div className="mt-1 leading-snug">
+              <div className="uppercase">{company.name}</div>
+              <div className="uppercase">{company.primaryHub.address}</div>
+              <div>{company.phone}</div>
             </div>
-            {s.dueAt ? (
-              <div className="sm:flex sm:justify-end sm:gap-2">
-                <dt>Due:</dt>
-                <dd className="font-semibold text-navy">{shortDate(s.dueAt)}</dd>
-              </div>
-            ) : null}
-            {s.paidAt ? (
-              <div className="sm:flex sm:justify-end sm:gap-2">
-                <dt>Paid:</dt>
-                <dd className="font-semibold text-navy">{shortDate(s.paidAt)}</dd>
-              </div>
-            ) : null}
-          </dl>
+          </div>
+          <div>
+            <BarLabel>INVOICE TO</BarLabel>
+            <dl className="mt-1 grid grid-cols-[4.5rem_1fr] gap-x-2 leading-snug">
+              <dt>Name:</dt>
+              <dd className="font-semibold uppercase">{s.partner.businessName}</dd>
+              {s.partner.email ? (
+                <>
+                  <dt>Email:</dt>
+                  <dd className="break-all">{s.partner.email}</dd>
+                </>
+              ) : null}
+              {s.partner.phone ? (
+                <>
+                  <dt>Contact:</dt>
+                  <dd>{s.partner.phone}</dd>
+                </>
+              ) : null}
+            </dl>
+          </div>
         </div>
-      </section>
 
-      {s.draft ? (
-        <p className="mb-4 rounded-md bg-teal/5 px-3 py-2 text-xs text-graphite">
-          This is a running total for the current month. It updates as orders are delivered and dispatched, and is
-          finalized into an invoice at the start of next month.
-        </p>
-      ) : null}
-
-      {s.itemized ? (
-        <>
-          {s.status === "pending" ? (
-            <p className="mb-4 rounded-md bg-teal/5 px-3 py-2 text-xs text-graphite">
-              We&apos;re still preparing this invoice from your rate card. The lines below may change before it&apos;s
-              finalised and sent to you.
-            </p>
+        <div className="mt-4 flex flex-wrap justify-between gap-4">
+          <div>
+            <div className="font-semibold italic">Invoice No.</div>
+            <div className="font-semibold">{s.number ?? (s.draft ? "Draft" : "—")}</div>
+          </div>
+          <div>
+            <div className="font-semibold italic">Billing period</div>
+            <div>{monthName(s.period)}</div>
+          </div>
+          <div>
+            <div className="font-semibold italic">Date:</div>
+            <div>{dmy(s.issuedAt ?? new Date())}</div>
+          </div>
+          {s.dueAt ? (
+            <div>
+              <div className="font-semibold italic">Due:</div>
+              <div>{dmy(s.dueAt)}</div>
+            </div>
           ) : null}
-          <Section title="Charges this month">
-            {s.lines.length === 0 ? (
-              <Empty>No charges this period.</Empty>
-            ) : (
-              <table className="w-full text-sm">
+          {s.paidAt ? (
+            <div>
+              <div className="font-semibold italic">Paid:</div>
+              <div>{dmy(s.paidAt)}</div>
+            </div>
+          ) : null}
+        </div>
+
+        {s.draft ? (
+          <p className="mt-3 rounded-md bg-[#ffc20e]/15 px-3 py-2 text-[11px]">
+            A running total for this month. It updates as orders are delivered and becomes your invoice at the start
+            of next month.
+          </p>
+        ) : s.status === "pending" ? (
+          <p className="mt-3 rounded-md bg-[#ffc20e]/15 px-3 py-2 text-[11px]">
+            We&apos;re still preparing this invoice. The lines below may change before it&apos;s sent to you.
+          </p>
+        ) : null}
+
+        {s.itemized ? (
+          <ItemizedCharges statement={s} />
+        ) : (
+          <>
+            {/* Products delivered */}
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[34rem] border-collapse">
                 <thead>
-                  <tr className="text-left text-[10px] uppercase tracking-[0.08em] text-mist">
-                    <th className="py-1 font-semibold">Service</th>
-                    <th className="py-1 text-right font-semibold">Qty</th>
-                    <th className="py-1 text-right font-semibold">Rate</th>
-                    <th className="py-1 text-right font-semibold">Amount</th>
+                  <tr className={DARK}>
+                    <Th className="w-8">NO</Th>
+                    <Th>DATE</Th>
+                    <Th>NAME</Th>
+                    <Th>Description</Th>
+                    <Th className="text-right">Unit price</Th>
+                    <Th className="text-center">Unit</Th>
+                    <Th className="text-right">Price</Th>
+                  </tr>
+                  <tr className={ORANGE}>
+                    <Th>S/N</Th>
+                    <Th>DATE</Th>
+                    <Th>NAME</Th>
+                    <Th colSpan={4}>PRODUCT DELIVERED</Th>
                   </tr>
                 </thead>
                 <tbody>
-                  {s.lines.map((l, i) => (
-                    <tr key={i} className="border-t border-stone/70">
-                      <td className="py-1.5 text-navy">{l.label}</td>
-                      <td className="py-1.5 text-right tabular-nums text-graphite">
-                        {l.quantity === null ? "—" : l.quantity}
+                  {s.fulfillment.lines.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="border-b border-stone px-2 py-2 text-center text-mist">
+                        No products delivered this month
                       </td>
-                      <td className="py-1.5 text-right tabular-nums text-graphite">
-                        {l.unitRate === null ? "—" : naira(l.unitRate)}
-                      </td>
-                      <td className="py-1.5 text-right font-semibold tabular-nums text-navy">{naira(l.amount)}</td>
                     </tr>
-                  ))}
+                  ) : (
+                    s.fulfillment.lines.map((l, i) => (
+                      <tr key={i} className="border-b border-stone/70">
+                        <Td>{i + 1}</Td>
+                        <Td className="font-semibold whitespace-nowrap">{dmy(l.date)}</Td>
+                        <Td className="font-semibold">{l.customer}</Td>
+                        <Td>{l.product}</Td>
+                        <Td className="text-right tabular-nums whitespace-nowrap">
+                          {naira(l.quantity ? l.goodsValue / l.quantity : l.goodsValue)}
+                        </Td>
+                        <Td className="text-center tabular-nums">{l.quantity}</Td>
+                        <Td className={`text-right tabular-nums whitespace-nowrap ${YELLOW}`}>{naira(l.goodsValue)}</Td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
-            )}
-          </Section>
-        </>
-      ) : (
-        <>
-      {/* Storage */}
-      <Section title="Storage">
-        <Row
-          left={
-            <>
-              Storage space
-              <span className="text-graphite">
-                {" "}
-                ·{" "}
-                {[
-                  s.storage.crates ? `${s.storage.crates} crate${s.storage.crates === 1 ? "" : "s"}` : null,
-                  s.storage.pallets ? `${s.storage.pallets} pallet${s.storage.pallets === 1 ? "" : "s"}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(", ") || `${s.storage.sqm} m²`}
-              </span>
-            </>
-          }
-          sub={
-            s.storage.pallets
-              ? `${naira(s.storage.crateRate)} per crate + ${naira(s.storage.rate)} per m² for pallets / month`
-              : `${naira(s.storage.crateRate)} per crate / month`
-          }
-          amount={s.storage.amount}
-        />
-      </Section>
+            </div>
 
-      {/* Fulfillment */}
-      <Section title={`Fulfillment — ${Math.round(s.fulfillment.rate * 100)}% of goods delivered`}>
-        {s.fulfillment.lines.length === 0 ? (
-          <Empty>No deliveries this period.</Empty>
-        ) : (
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="text-left text-[10px] uppercase tracking-[0.08em] text-mist">
-                <th className="py-1 font-semibold">Order</th>
-                <th className="py-1 font-semibold">Delivered</th>
-                <th className="py-1 font-semibold">Item</th>
-                <th className="py-1 text-right font-semibold">Goods value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {s.fulfillment.lines.map((l, i) => (
-                <tr key={i} className="border-t border-stone/70">
-                  <td className="py-1.5 font-mono text-[11px]">{l.orderRef}</td>
-                  <td className="py-1.5 text-graphite">{shortDate(l.date)}</td>
-                  <td className="py-1.5">
-                    {l.quantity}× {l.product} <span className="text-mist">· {l.customer}</span>
-                  </td>
-                  <td className="py-1.5 text-right tabular-nums">{naira(l.goodsValue)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            {/* Delivery and extra fees */}
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[34rem] border-collapse">
+                <thead>
+                  <tr className={ORANGE}>
+                    <Th colSpan={4}>DELIVERY/EXTRA FEES</Th>
+                  </tr>
+                  <tr className={ORANGE}>
+                    <Th className="w-8" />
+                    <Th>NAME</Th>
+                    <Th>LOCATION</Th>
+                    <Th className="text-right">AMOUNT</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.delivery.lines.length === 0 && s.restock.amount <= 0 ? (
+                    <tr>
+                      <td colSpan={4} className="border-b border-stone px-2 py-1.5 text-center">
+                        NO UNPAID DELIVERY
+                      </td>
+                    </tr>
+                  ) : null}
+                  {s.delivery.lines.map((l, i) => (
+                    <tr key={i} className="border-b border-stone/70">
+                      <Td>{i + 1}</Td>
+                      <Td>
+                        {l.customer} <span className="text-mist">· {l.orderRef}, {dmy(l.date)}</span>
+                      </Td>
+                      <Td>{l.zone ?? "—"}</Td>
+                      <Td className={`text-right tabular-nums ${YELLOW}`}>{naira(l.fee)}</Td>
+                    </tr>
+                  ))}
+                  {s.restock.amount > 0 ? (
+                    <tr className="border-b border-stone/70">
+                      <Td>{s.delivery.lines.length + 1}</Td>
+                      <Td>
+                        Restock fee{" "}
+                        <span className="text-mist">
+                          · {s.restock.shipments} shipment{s.restock.shipments === 1 ? "" : "s"} over{" "}
+                          {s.restock.threshold} units
+                        </span>
+                      </Td>
+                      <Td>Warehouse</Td>
+                      <Td className={`text-right tabular-nums ${YELLOW}`}>{naira(s.restock.amount)}</Td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Monthly storage */}
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[34rem] border-collapse">
+                <thead>
+                  <tr className={ORANGE}>
+                    <Th colSpan={5}>MONTHLY STORAGE</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-b border-stone/70">
+                    <Td className="w-8">1</Td>
+                    <Td className="uppercase">{monthName(s.period, { month: "long" })}</Td>
+                    <Td>
+                      storage
+                      <span className="text-mist">
+                        {" "}
+                        ·{" "}
+                        {[
+                          s.storage.crates ? `${s.storage.crates} crate${s.storage.crates === 1 ? "" : "s"}` : null,
+                          s.storage.pallets ? `${s.storage.pallets} pallet${s.storage.pallets === 1 ? "" : "s"}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(", ") || `${s.storage.sqm} m²`}
+                      </span>
+                    </Td>
+                    <Td className="text-right tabular-nums">{naira(s.storage.amount)}</Td>
+                    <Td className={`text-right tabular-nums ${YELLOW}`}>{naira(s.storage.amount)}</Td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {/* Summary */}
+            <div className="mt-5 flex justify-end">
+              <dl className="w-full max-w-xs text-[12px]">
+                <SummaryRow label={`${pct}% of item delivered`} value={s.fulfillment.amount} />
+                <SummaryRow label="Delivery fee" value={s.delivery.amount} />
+                <SummaryRow label="Storage" value={s.storage.amount} />
+                {s.restock.amount > 0 ? <SummaryRow label="Restock" value={s.restock.amount} /> : null}
+                <SummaryRow label={vatPct ? `Tax (VAT ${vatPct}%)` : "Tax"} value={s.vat.amount} />
+                <SummaryRow label="Total" value={s.total} total />
+              </dl>
+            </div>
+          </>
         )}
-        <Subtotal label={`${Math.round(s.fulfillment.rate * 100)}% of ${naira(s.fulfillment.salesValue)}`} amount={s.fulfillment.amount} />
-      </Section>
 
-      {/* Restock (Standard add-on, only when it applied this period) */}
-      {s.restock.amount > 0 ? (
-        <Section title="Restock fee">
-          <Row
-            left={
+        {/* Payment details and signature */}
+        <div className="mt-10 grid gap-6 sm:grid-cols-2 sm:items-end">
+          <div className="leading-snug">
+            {bank ? (
               <>
-                Restock shipments
-                {s.restock.shipments ? (
-                  <span className="text-graphite">
-                    {" "}
-                    · {s.restock.shipments} shipment{s.restock.shipments === 1 ? "" : "s"} over {s.restock.threshold} units
-                  </span>
-                ) : null}
+                <div>Make all payments to</div>
+                <div>{bank.accountName}</div>
+                <div>{bank.bankName} Bank</div>
+                <div>Account No. {bank.accountNumber}</div>
               </>
-            }
-            sub={`${naira(s.restock.fee)} per restock shipment over ${s.restock.threshold} units`}
-            amount={s.restock.amount}
-          />
-        </Section>
-      ) : null}
-
-      {/* Delivery */}
-      <Section title="Delivery fees BNP handled for you">
-        {s.delivery.lines.length === 0 ? (
-          <Empty>No BNP-handled deliveries this period.</Empty>
-        ) : (
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="text-left text-[10px] uppercase tracking-[0.08em] text-mist">
-                <th className="py-1 font-semibold">Order</th>
-                <th className="py-1 font-semibold">Dispatched</th>
-                <th className="py-1 font-semibold">Mode</th>
-                <th className="py-1 text-right font-semibold">Fee</th>
-              </tr>
-            </thead>
-            <tbody>
-              {s.delivery.lines.map((l, i) => (
-                <tr key={i} className="border-t border-stone/70">
-                  <td className="py-1.5 font-mono text-[11px]">{l.orderRef}</td>
-                  <td className="py-1.5 text-graphite">{shortDate(l.date)}</td>
-                  <td className="py-1.5">
-                    {methodLabel(l.method)}
-                    {l.zone ? <span className="text-mist"> · {l.zone}</span> : null}
-                    <span className="ml-1 rounded bg-gold/15 px-1 text-[9px] font-semibold text-gold-300">BNP paid</span>
-                  </td>
-                  <td className="py-1.5 text-right tabular-nums">{naira(l.fee)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <Subtotal label="Delivery subtotal" amount={s.delivery.amount} />
-      </Section>
-        </>
-      )}
-
-      {/* Total */}
-      <div className="mt-6 flex items-center justify-between border-t-2 border-navy pt-4">
-        <div className="text-sm font-semibold text-navy">
-          {s.draft ? "Projected total" : s.status === "pending" ? "Total (in preparation)" : "Total due"}
+            ) : null}
+            <div className="mt-3 text-[10px] font-bold">
+              <div>Tax information- {company.tax.entity}</div>
+              <div>TIN- {company.tax.tin}</div>
+            </div>
+            <p className="mt-3 italic">Thank you for your Business!!</p>
+          </div>
+          <div className="sm:justify-self-end sm:text-left">
+            <img
+              src={INVOICE_SIGNATURE.dataUrl}
+              alt={`${company.signatory.name}'s signature`}
+              className="h-9 w-auto"
+            />
+            <div className="mt-1">{company.signatory.name}</div>
+            <div>{company.signatory.title}</div>
+            <div className="font-semibold italic">{company.name}</div>
+          </div>
         </div>
-        <div className="font-display text-2xl font-bold tabular-nums text-navy">{naira(s.total)}</div>
-      </div>
 
-      <footer className="mt-6 border-t border-stone pt-4 text-[11px] text-graphite">
-        <p>
-          Payable from your BNP wallet (balance {naira(s.walletBalance)}) or by card/transfer. Invoices are due within
-          3 days of issue; unpaid invoices pause new orders and stock deliveries until settled.
+        <p className="no-print mt-6 border-t border-stone pt-3 text-[11px] text-graphite">
+          Pay from your BNP wallet (balance {naira(s.walletBalance)}) or by transfer to the account above. Invoices are
+          due within 3 days of issue; unpaid invoices pause new orders and stock deliveries until settled.
         </p>
-        <p className="mt-1">Thank you for fulfilling with BNP.</p>
-      </footer>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="mt-4">
-      <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-teal-700">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function Row({ left, sub, amount }: { left: React.ReactNode; sub?: string; amount: number }) {
-  return (
-    <div className="flex items-start justify-between gap-3 border-t border-stone/70 py-1.5 text-sm">
-      <div>
-        <div className="text-navy">{left}</div>
-        {sub ? <div className="text-[11px] text-mist">{sub}</div> : null}
       </div>
-      <div className="tabular-nums text-navy">{naira(amount)}</div>
     </div>
   );
 }
 
-function Subtotal({ label, amount }: { label: string; amount: number }) {
+/** Enterprise invoices: the agreed rate-card lines, in the same frame. */
+function ItemizedCharges({ statement: s }: { statement: InvoiceStatement }) {
   return (
-    <div className="mt-1 flex items-center justify-between border-t border-stone pt-1.5 text-xs">
-      <span className="text-graphite">{label}</span>
-      <span className="font-semibold tabular-nums text-navy">{naira(amount)}</span>
-    </div>
+    <>
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full min-w-[30rem] border-collapse">
+          <thead>
+            <tr className={DARK}>
+              <Th className="w-8">NO</Th>
+              <Th>Service</Th>
+              <Th className="text-center">Unit</Th>
+              <Th className="text-right">Unit price</Th>
+              <Th className="text-right">Price</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.lines.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="border-b border-stone px-2 py-2 text-center text-mist">
+                  No charges this period
+                </td>
+              </tr>
+            ) : (
+              s.lines.map((l, i) => (
+                <tr key={i} className="border-b border-stone/70">
+                  <Td>{i + 1}</Td>
+                  <Td>{l.label}</Td>
+                  <Td className="text-center tabular-nums">{l.quantity ?? "—"}</Td>
+                  <Td className="text-right tabular-nums">{l.unitRate === null ? "—" : naira(l.unitRate)}</Td>
+                  <Td className={`text-right tabular-nums ${YELLOW}`}>{naira(l.amount)}</Td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-5 flex justify-end">
+        <dl className="w-full max-w-xs">
+          {s.vat.amount > 0 ? <SummaryRow label="Tax (VAT)" value={s.vat.amount} /> : null}
+          <SummaryRow label="Total" value={s.total} total />
+        </dl>
+      </div>
+    </>
   );
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="py-2 text-xs text-mist">{children}</p>;
+function BarLabel({ children }: { children: React.ReactNode }) {
+  return <div className={`px-2 py-0.5 text-[11px] italic text-[#ffc20e] underline ${DARK}`}>{children}</div>;
+}
+
+function Th({ children, className = "", colSpan }: { children?: React.ReactNode; className?: string; colSpan?: number }) {
+  return (
+    <th colSpan={colSpan} className={`px-2 py-1 text-left text-[11px] font-normal ${className}`}>
+      {children}
+    </th>
+  );
+}
+
+function Td({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <td className={`px-2 py-1 align-top ${className}`}>{children}</td>;
+}
+
+function SummaryRow({ label, value, total = false }: { label: string; value: number; total?: boolean }) {
+  return (
+    <div className={`grid grid-cols-[1fr_auto] ${total ? "mt-0.5" : "mb-0.5"}`}>
+      <dt className={`px-2 ${total ? "py-2 font-bold" : "py-0.5"} ${DARK}`}>{label}</dt>
+      <dd className={`min-w-28 px-2 text-right tabular-nums ${total ? "py-2 text-[14px] font-bold" : "py-0.5"} ${YELLOW}`}>
+        {naira(value)}
+      </dd>
+    </div>
+  );
 }

@@ -162,7 +162,7 @@ export function DeliveryPicker({
               <option value="">Choose an area</option>
               {options.dispatchZones.map((z) => (
                 <option key={z.name} value={z.name}>
-                  {z.name}: {z.coverage} ({naira(z.rate)})
+                  {z.name} ({naira(z.rate)})
                 </option>
               ))}
             </select>

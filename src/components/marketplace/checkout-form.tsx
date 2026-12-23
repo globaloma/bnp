@@ -37,7 +37,7 @@ function methodsFor(options: DeliveryOptions): Method[] {
 
 function zonesFor(options: DeliveryOptions, method: Method) {
   if (method === "bnp_dispatch") {
-    return options.dispatchZones.map((z) => ({ value: z.name, label: z.coverage ? `${z.name}: ${z.coverage}` : z.name }));
+    return options.dispatchZones.map((z) => ({ value: z.name, label: z.name }));
   }
   if (isCarrierMethod(method, options.carriers)) {
     return carrierZones(options, method).map((z) => ({ value: z, label: z }));
