@@ -449,7 +449,23 @@ export type ReturnClaim = {
   status: ReturnStatus;
   image_url: string | null;
   filed_at: string;
+  /** What the claim is about (0054). */
+  kind: ClaimKind;
+  /** BNP's decision note, and when it was decided (0054). */
+  decision_note: string | null;
+  decided_at: string | null;
+  decided_by: string | null;
 };
+
+export type ClaimKind = "damaged" | "missing" | "wrong_item" | "lost" | "other";
+
+export const CLAIM_KINDS: { value: ClaimKind; label: string }[] = [
+  { value: "damaged", label: "Item arrived damaged" },
+  { value: "missing", label: "Item missing from the parcel" },
+  { value: "wrong_item", label: "Wrong item sent" },
+  { value: "lost", label: "Parcel lost" },
+  { value: "other", label: "Something else" },
+];
 
 export type RewardEvent = {
   id: string;

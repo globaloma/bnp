@@ -6,6 +6,11 @@ import { ReturnsClient } from "./returns-client";
 
 export const metadata: Metadata = { title: "Returns & claims" };
 
+/** The start of the last 30 days, for the return rate. */
+function thirtyDaysAgo(): number {
+  return Date.now() - 30 * 24 * 60 * 60 * 1000;
+}
+
 export default async function ReturnsPage() {
   const auth = await getAuthedPartner();
   if (!auth?.partner) redirect("/login");
@@ -16,9 +21,9 @@ export default async function ReturnsPage() {
     <div>
       <PageHeader
         title="Returns & claims"
-        description="File a claim and track its outcome."
+        description="Returned and damaged orders, and claims BNP reviews for you."
       />
-      <ReturnsClient returns={returns} orders={orders} />
+      <ReturnsClient returns={returns} orders={orders} since={thirtyDaysAgo()} />
     </div>
   );
 }

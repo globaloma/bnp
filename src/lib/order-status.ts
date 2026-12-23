@@ -11,7 +11,7 @@ import type { OrderStatus } from "@/types/db";
 //   Packed      packed and labelled
 //   Dispatched  handed to the rider: stock leaves on-hand
 //   Delivered   customer has it
-//   Returned    came back to the warehouse (on-hand restored)
+//   Returned    came back: its units go straight back on hand (0054)
 //   Damaged     lost or damaged after leaving
 //   Cancelled   cancelled before picking (reservation released)
 
@@ -39,9 +39,9 @@ export function merchantStatusOptions(current: OrderStatus): OrderStatus[] {
     case "Reserved":
       return [current, "Cancelled"];
     case "Dispatched":
-      return ["Dispatched", "Delivered", "Returned", "Damaged"];
+      return ["Dispatched", "Delivered", "Damaged"];
     case "Delivered":
-      return ["Delivered", "Returned", "Damaged"];
+      return ["Delivered", "Damaged"];
     default:
       return [current];
   }
@@ -69,6 +69,9 @@ export function fcStatusOptions(current: OrderStatus): OrderStatus[] {
       return ["Dispatched", "Delivered", "Returned", "Damaged"];
     case "Delivered":
       return ["Delivered", "Returned", "Damaged"];
+    // Marked Returned by mistake, or delivered after all: its stock leaves again (0054).
+    case "Returned":
+      return ["Returned", "Delivered"];
     default:
       return [current];
   }

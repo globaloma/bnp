@@ -65,6 +65,7 @@ async function orderState(partnerId: string, orderRef: string) {
     needsPicking: statuses.some((s) => s === "Reserved" || s === "Picking"),
     packed: statuses.every((s) => s === "Packed"),
     dispatched: statuses.every((s) => s === "Dispatched"),
+    returned: statuses.every((s) => s === "Returned"),
   };
 }
 
@@ -153,7 +154,7 @@ export async function markDelivered(partnerId: string, orderRef: string): Promis
   if (!state) return { ok: false, error: "Order not found." };
   if (!state.accepted) return { ok: false, error: "Accept the order first." };
 
-  if (!state.dispatched) {
+  if (!state.dispatched && !state.returned) {
     if (!isPickupMethod(state.method)) {
       return { ok: false, error: "Mark it picked up by the rider first." };
     }
@@ -171,9 +172,10 @@ export async function markDelivered(partnerId: string, orderRef: string): Promis
     .update({ status: "Delivered" })
     .eq("partner_id", partnerId)
     .eq("order_ref", orderRef)
-    .eq("status", "Dispatched");
+    .in("status", ["Dispatched", "Returned"]);
   if (error) return { ok: false, error: friendlyError(error.message) };
-  after(() => requestDeliveryConfirmation(partnerId, orderRef));
+  // A returned order marked Delivered: its stock leaves again (0054).
+  if (!state.returned) after(() => requestDeliveryConfirmation(partnerId, orderRef));
   refresh();
   return { ok: true, message: isPickupMethod(state.method) ? "Collected. Order delivered." : "Delivered." };
 }
@@ -214,4 +216,15 @@ export async function setOrderPaid(partnerId: string, orderRef: string, paid: bo
   }
   refresh();
   return { ok: true, message: paid ? `${orderRef} marked paid.` : `${orderRef} marked unpaid.` };
+}
+
+/**
+ * A returned order goes out to the customer again. The units that came back
+ * leave stock again, and it continues from Picked up (0054).
+ */
+export async function resendOrder(partnerId: string, orderRef: string): Promise<Result> {
+  if (!valid(partnerId, orderRef)) return { ok: false, error: "Order not found." };
+  const result = await rpc("resend_returned_order", { p_partner: partnerId, p_order_ref: orderRef });
+  if (result.ok) refresh();
+  return result;
 }

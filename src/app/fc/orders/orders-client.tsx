@@ -14,6 +14,7 @@ import {
   PackageSearch,
   Phone,
   Printer,
+  RotateCcw,
   Truck,
   X,
 } from "lucide-react";
@@ -37,6 +38,7 @@ import {
   markInTransit,
   markPickedUp,
   pickForCollection,
+  resendOrder,
   setOrderPaid,
 } from "./journey-actions";
 import { paymentLabel } from "@/lib/order-status";
@@ -625,6 +627,24 @@ export function NextStep({
           <Button disabled={pending} onClick={() => run(() => markDelivered(p, ref))}>
             <CheckCircle2 />
             Collected (delivered)
+          </Button>
+        </div>
+      );
+
+    case "Returned":
+      return (
+        <div className={box}>
+          <span className={hint}>
+            Came back. Its stock is back in the merchant&apos;s inventory. Send it out again, or mark it delivered if
+            it was marked returned by mistake.
+          </span>
+          <Button variant="outline" disabled={pending} onClick={() => run(() => resendOrder(p, ref))}>
+            <RotateCcw />
+            Send out again
+          </Button>
+          <Button disabled={pending} onClick={() => run(() => markDelivered(p, ref))}>
+            <CheckCircle2 />
+            Mark delivered
           </Button>
         </div>
       );

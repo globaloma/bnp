@@ -25,8 +25,7 @@ import {
   Receipt,
   Ruler,
   Banknote,
-  KeyRound,
-} from "lucide-react";
+  KeyRound, FileWarning } from "lucide-react";
 
 export type DashboardNavItem = {
   href: string;
@@ -72,6 +71,7 @@ export const adminDashboardNav: DashboardNavItem[] = [
   { href: "/admin/delivery", label: "Delivery rates", icon: Truck },
   { href: "/admin/rewards", label: "Rewards", icon: Award },
   { href: "/admin/feedback", label: "Feedback", icon: MessageSquareWarning },
+  { href: "/admin/claims", label: "Claims", icon: FileWarning },
 ];
 
 // Nav items (and their icon components) can't cross the server/client
