@@ -18,7 +18,7 @@ export default async function FcOrdersPage() {
         title="Orders"
         description="Every order across every merchant, ready to move through fulfillment."
       />
-      <FcOrdersClient orders={orders} />
+      <FcOrdersClient orders={orders} isAdmin={Boolean(auth.fc.is_admin)} />
     </div>
   );
 }

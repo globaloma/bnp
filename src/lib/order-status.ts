@@ -99,3 +99,8 @@ export const STATUS_ACCENT: Record<OrderStatus, "gold" | "teal" | "none" | "dest
   Damaged: "destructive",
   Cancelled: "none",
 };
+
+/** How an order's payment reads to people: "pending" is shown as Unpaid. */
+export function paymentLabel(status: "paid" | "pending" | "failed"): string {
+  return status === "paid" ? "Paid" : status === "failed" ? "Payment failed" : "Unpaid";
+}

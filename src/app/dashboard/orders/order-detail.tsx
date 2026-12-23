@@ -4,7 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Download, MessageCircle, Mail, Pencil, Trash2, CreditCard } from "lucide-react";
 import type { Order, OrderStatus } from "@/types/db";
-import { merchantCanEdit, merchantStatusOptions } from "@/lib/order-status";
+import { merchantCanEdit, merchantStatusOptions, paymentLabel } from "@/lib/order-status";
 import { naira } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { methodLabel } from "@/lib/delivery-methods";
@@ -141,7 +141,18 @@ export function OrderDetail({
       <div className="rounded-lg border border-stone bg-card p-3">
         <div className="mb-3 flex items-center justify-between gap-2">
           <FulfilmentTag journey={journey} />
-          <JourneyBadge journey={journey} />
+          <div className="flex items-center gap-1.5">
+            <span
+              className={cn(
+                "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                first.payment_status === "paid" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive",
+              )}
+              title={first.payment_status === "paid" ? undefined : "BNP marks this paid once your payment is confirmed."}
+            >
+              {paymentLabel(first.payment_status)}
+            </span>
+            <JourneyBadge journey={journey} />
+          </div>
         </div>
         <JourneyTracker journey={journey} />
         {journey.rider ? (

@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import {
+  BadgeCheck,
   Bike,
   Check,
   CheckCircle2,
@@ -36,7 +37,9 @@ import {
   markInTransit,
   markPickedUp,
   pickForCollection,
+  setOrderPaid,
 } from "./journey-actions";
+import { paymentLabel } from "@/lib/order-status";
 import { DeliveryProgressControl } from "@/components/dashboard/delivery-progress";
 import type { OrderWithMerchant } from "@/lib/data/fulfillment-center";
 import { buildReceiptPdf, shareReceiptOnWhatsApp } from "@/lib/receipt-pdf";
@@ -46,7 +49,7 @@ type OrderGroup = { key: string; lines: OrderWithMerchant[]; journey: Journey };
 
 const selectClass = "h-9 rounded-md border border-stone bg-card px-3 text-xs font-semibold text-navy";
 
-export function FcOrdersClient({ orders }: { orders: OrderWithMerchant[] }) {
+export function FcOrdersClient({ orders, isAdmin = false }: { orders: OrderWithMerchant[]; isAdmin?: boolean }) {
   const [typeFilter, setTypeFilter] = useState<"All" | "delivery" | "pickup">("All");
   const [stageFilter, setStageFilter] = useState<"All" | "Needs action" | (typeof JOURNEY_FILTERS)[number]>("All");
   const [locFilter, setLocFilter] = useState<"All" | (typeof LOCATIONS)[number]>("All");
@@ -172,7 +175,7 @@ export function FcOrdersClient({ orders }: { orders: OrderWithMerchant[] }) {
       ) : (
         <div className="flex flex-col gap-3">
           {visible.map((g) => (
-            <OrderCard key={g.key} lines={g.lines} journey={g.journey} />
+            <OrderCard key={g.key} lines={g.lines} journey={g.journey} isAdmin={isAdmin} />
           ))}
         </div>
       )}
@@ -188,7 +191,7 @@ const ACCENT: Record<Journey["tone"], "gold" | "teal" | "none" | "destructive"> 
   stopped: "none",
 };
 
-function OrderCard({ lines, journey }: { lines: OrderWithMerchant[]; journey: Journey }) {
+function OrderCard({ lines, journey, isAdmin }: { lines: OrderWithMerchant[]; journey: Journey; isAdmin: boolean }) {
   const first = lines[0];
   const live = lines.filter((l) => l.status !== "Cancelled");
   const [isPending, startTransition] = useTransition();
@@ -238,6 +241,16 @@ function OrderCard({ lines, journey }: { lines: OrderWithMerchant[]; journey: Jo
       location: first.location,
       placedAt: first.placed_at,
       items: live.map((l) => ({ name: l.product_name, quantity: l.quantity })),
+    });
+  }
+
+  const handPaid = first.channel !== "storefront" && first.channel !== "marketplace";
+  function togglePaid() {
+    const paid = first.payment_status !== "paid";
+    startTransition(async () => {
+      const r = await setOrderPaid(first.partner_id, first.order_ref, paid);
+      if (r.ok) toast.success(r.message);
+      else toast.error(r.error);
     });
   }
 
@@ -294,6 +307,7 @@ function OrderCard({ lines, journey }: { lines: OrderWithMerchant[]; journey: Jo
           </div>
         </div>
         <div className="flex items-center gap-1.5">
+          <PaymentTag status={first.payment_status} />
           <FulfilmentTag journey={journey} />
           <JourneyBadge journey={journey} />
         </div>
@@ -389,6 +403,21 @@ function OrderCard({ lines, journey }: { lines: OrderWithMerchant[]; journey: Jo
           <button type="button" onClick={printLabel} className={smallButton}>
             <Printer className="size-3.5" />
             Package label
+          </button>
+        ) : null}
+        {isAdmin && handPaid && status !== "Cancelled" ? (
+          <button
+            type="button"
+            onClick={togglePaid}
+            disabled={isPending}
+            className={cn(
+              smallButton,
+              first.payment_status === "paid" ? "" : "border-success/50 text-success hover:text-success",
+              moreOptions.length === 0 && "ml-auto",
+            )}
+          >
+            <BadgeCheck className="size-3.5" />
+            {first.payment_status === "paid" ? "Mark unpaid" : "Mark paid"}
           </button>
         ) : null}
         {moreOptions.length > 0 ? (
@@ -603,4 +632,17 @@ export function NextStep({
     default:
       return null;
   }
+}
+
+function PaymentTag({ status }: { status: OrderWithMerchant["payment_status"] }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+        status === "paid" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive",
+      )}
+    >
+      {paymentLabel(status)}
+    </span>
+  );
 }

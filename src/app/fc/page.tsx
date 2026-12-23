@@ -45,11 +45,12 @@ function recentPaidOrders(orders: OrderWithMerchant[]) {
       itemCount: rows.length,
       total: rows.reduce((sum, r) => sum + r.total, 0),
     }))
-    // Paid storefront orders and orders merchants create in their dashboard
-    // (which are recorded as paid). Unpaid storefront checkouts stay out.
+    // Every new order except online checkouts still waiting on the
+    // customer's card payment. Orders merchants create stay in even while
+    // unpaid: BNP marks those paid once the money arrives.
     .filter(
       ({ first }) =>
-        first.payment_status === "paid" &&
+        (first.payment_status === "paid" || (first.channel !== "storefront" && first.channel !== "marketplace")) &&
         now - new Date(first.placed_at).getTime() < NEW_ORDER_WINDOW_MS,
     )
     .sort((a, b) => new Date(b.first.placed_at).getTime() - new Date(a.first.placed_at).getTime());
@@ -74,6 +75,27 @@ export default async function FcOverviewPage() {
         title="Overview"
         description={`Good to see you, ${auth.fc.contact_name || auth.fc.business_name}. Here's what's happening across every merchant.`}
       />
+
+      <div className="mb-5 flex flex-wrap gap-3">
+        <StatCard label="Orders today" value={today.length} accent="gold" />
+        <StatCard
+          label="Revenue in flight"
+          value={naira(revenueInFlight(orders))}
+          accent="teal"
+        />
+        <StatCard
+          label="Delivered today"
+          value={delivered.length}
+          sub={`${delivered.length} order${delivered.length === 1 ? "" : "s"} completed today`}
+          accent="success"
+        />
+        <StatCard
+          label="Pending review"
+          value={flagged.length}
+          sub="returned or damaged orders"
+          accent="destructive"
+        />
+      </div>
 
       <Panel accent="teal" className="mb-5">
         <h2 className="mb-3 text-sm font-semibold text-navy">New orders (last 24h)</h2>
@@ -152,26 +174,6 @@ export default async function FcOverviewPage() {
         </Panel>
       ) : null}
 
-      <div className="mb-5 flex flex-wrap gap-3">
-        <StatCard label="Orders today" value={today.length} accent="gold" />
-        <StatCard
-          label="Revenue in flight"
-          value={naira(revenueInFlight(orders))}
-          accent="teal"
-        />
-        <StatCard
-          label="Delivered today"
-          value={delivered.length}
-          sub={`${delivered.length} order${delivered.length === 1 ? "" : "s"} completed today`}
-          accent="success"
-        />
-        <StatCard
-          label="Pending review"
-          value={flagged.length}
-          sub="returned or damaged orders"
-          accent="destructive"
-        />
-      </div>
 
       <Panel accent="teal">
         <h2 className="mb-3 text-sm font-semibold text-navy">Today&apos;s orders</h2>

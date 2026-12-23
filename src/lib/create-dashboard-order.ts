@@ -172,7 +172,8 @@ export async function createDashboardOrder(
         pickup_at: pickupAt,
         status: "Reserved" as const,
         channel: "dashboard" as const,
-        payment_status: "paid" as const,
+        // Unpaid until BNP confirms the money arrived (admins mark it paid, 0053).
+        payment_status: "pending" as const,
       };
     }),
   );

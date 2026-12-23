@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { friendlyError } from "@/lib/deliveries";
 import { emailOrderDeclined } from "@/lib/order-declined-email";
 import { requestDeliveryConfirmation } from "@/lib/delivery-feedback";
@@ -175,4 +176,42 @@ export async function markDelivered(partnerId: string, orderRef: string): Promis
   after(() => requestDeliveryConfirmation(partnerId, orderRef));
   refresh();
   return { ok: true, message: isPickupMethod(state.method) ? "Collected. Order delivered." : "Delivered." };
+}
+
+/**
+ * Admins only: mark the whole order paid once BNP has confirmed the money
+ * arrived (or back to unpaid if it was marked by mistake). The order invoice
+ * then shows Paid. Merchants can't do this (migration 0053).
+ */
+export async function setOrderPaid(partnerId: string, orderRef: string, paid: boolean): Promise<Result> {
+  if (!valid(partnerId, orderRef)) return { ok: false, error: "Order not found." };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: "Sign in again." };
+  const { data: me } = await supabase.from("partners").select("is_admin").eq("id", user.id).maybeSingle();
+  if (!me?.is_admin) return { ok: false, error: "Only an admin can change whether an order is paid." };
+
+  // The service client: admins who aren't warehouse staff have no update
+  // policy on orders. The admin check above is what authorises this.
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("orders")
+    .update(
+      paid
+        ? { payment_status: "paid", paid_at: new Date().toISOString(), paid_marked_by: user.id }
+        : { payment_status: "pending", paid_at: null, paid_marked_by: null },
+    )
+    .eq("partner_id", partnerId)
+    .eq("order_ref", orderRef)
+    .neq("channel", "storefront")
+    .neq("channel", "marketplace")
+    .select("id");
+  if (error) return { ok: false, error: friendlyError(error.message) };
+  if (!data?.length) {
+    return { ok: false, error: "Online-shop orders are marked paid by the card payment, not by hand." };
+  }
+  refresh();
+  return { ok: true, message: paid ? `${orderRef} marked paid.` : `${orderRef} marked unpaid.` };
 }

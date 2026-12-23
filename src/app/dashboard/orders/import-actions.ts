@@ -134,7 +134,8 @@ export async function importOrders(rows: ImportRow[], options: { create: boolean
             delivery_billed_to: deliveryBilledTo,
             status: "Reserved" as const,
             channel: "dashboard" as const,
-            payment_status: "paid" as const,
+            // Unpaid until BNP confirms the money arrived (0053).
+            payment_status: "pending" as const,
           };
         }),
       );

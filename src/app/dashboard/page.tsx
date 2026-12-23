@@ -28,10 +28,17 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { WarehouseSplit } from "@/components/dashboard/warehouse-split";
+import { createClient } from "@/lib/supabase/server";
+import { StorefrontLink } from "@/components/dashboard/storefront-link";
+import { VatToggle } from "@/components/dashboard/vat-toggle";
+import { DeliveryZonesButton } from "@/components/dashboard/delivery-zones";
+import type { DeliveryZone } from "@/types/db";
 import { orderJourney } from "@/lib/order-journey";
 import { JourneyBadge } from "@/components/dashboard/order-journey";
 
 export const metadata: Metadata = { title: "Dashboard" };
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://bnpfulfillment.com";
 
 export default async function DashboardOverviewPage() {
   const auth = await getAuthedPartner();
@@ -41,7 +48,16 @@ export default async function DashboardOverviewPage() {
   // Sends any low-stock alerts still waiting, after the page has rendered.
   after(() => sendQueuedLowStockAlerts());
 
-  const { products, orders } = await getDashboardData(partner.id);
+  const supabase = await createClient();
+  const [{ products, orders }, { data: zones }] = await Promise.all([
+    getDashboardData(partner.id),
+    supabase
+      .from("delivery_zones")
+      .select("id, partner_id, name, fee")
+      .eq("partner_id", partner.id)
+      .order("created_at")
+      .returns<DeliveryZone[]>(),
+  ]);
 
   const restricted = isFulfillmentRestricted(partner);
   const lowStock = lowStockProducts(products);
@@ -53,6 +69,13 @@ export default async function DashboardOverviewPage() {
       <PageHeader
         title="Dashboard"
         description={`Welcome back, ${partner.business_name}.`}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <VatToggle initialChargesVat={partner.charges_vat} />
+            <DeliveryZonesButton zones={zones ?? []} />
+            <StorefrontLink slug={partner.slug} siteUrl={SITE_URL} />
+          </div>
+        }
       />
 
       {restricted ? (

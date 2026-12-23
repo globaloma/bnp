@@ -4,6 +4,7 @@ import { jsPDF } from "jspdf";
 import JsBarcode from "jsbarcode";
 import type { Order } from "@/types/db";
 import { formatDate } from "@/lib/format";
+import { orderJourney } from "@/lib/order-journey";
 import { company } from "@/lib/site-content";
 import { RECEIPT_LOGO } from "@/lib/receipt-logo";
 import { createClient } from "@/lib/supabase/client";
@@ -144,6 +145,13 @@ export function buildReceiptPdf({
   doc.setTextColor(...(first.payment_status === "paid" ? SUCCESS : DESTRUCTIVE));
   doc.text(statusText, 80 + doc.getTextWidth("Status :  "), y + 5);
 
+  // Where the order is: Order placed, Accepted, Picked up, In transit, Delivered...
+  const journey = orderJourney(lines);
+  doc.setTextColor(...GRAPHITE);
+  doc.text("Shipping :", 80, y + 10);
+  doc.setTextColor(...INK);
+  doc.text(journey.label, 80 + doc.getTextWidth("Shipping :  "), y + 10);
+
   doc.setFont("helvetica", "bold");
   doc.setFontSize(15);
   doc.setTextColor(...INK);
@@ -172,22 +180,22 @@ export function buildReceiptPdf({
   doc.setFontSize(7.5);
   doc.setTextColor(...GRAPHITE);
   doc.text("ITEM DETAIL", left + 1, y);
-  doc.text("QTY", 129, y);
-  doc.text("RATE", 153, y);
-  doc.text("AMOUNT", 177, y);
+  doc.text("QTY", 118, y);
+  doc.text("RATE", 160, y, { align: "right" });
+  doc.text("AMOUNT", right - 1, y, { align: "right" });
   y += 3.5;
   doc.setDrawColor(...RULE);
   doc.line(left, y, right, y);
   y += 9;
 
   for (const line of lines) {
-    const nameLines = doc.splitTextToSize(line.product_name, 105);
+    const nameLines = doc.splitTextToSize(line.product_name, 96);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9.5);
     doc.setTextColor(...INK);
     doc.text(nameLines, left + 1, y);
-    doc.text(String(line.quantity), 129, y);
-    doc.text(nairaPdf(line.unit_price), 153, y);
+    doc.text(String(line.quantity), 118, y);
+    doc.text(nairaPdf(line.unit_price), 160, y, { align: "right" });
     doc.text(nairaPdf(line.subtotal), right - 1, y, { align: "right" });
     y += Math.max(nameLines.length, 1) * 5 + 8;
   }

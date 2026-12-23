@@ -553,7 +553,8 @@ export async function createApiOrder(auth: ApiAuth, d: CreateOrderInput): Promis
         pickup_at: pickupAt,
         status: "Reserved" as const,
         channel: "api" as const,
-        payment_status: "paid" as const,
+        // Unpaid until BNP confirms the money arrived; only admins mark it paid (0053).
+        payment_status: "pending" as const,
         placed_at: now,
       };
     }),

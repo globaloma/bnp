@@ -2,6 +2,7 @@
 
 import { onPromo, unitPrice } from "@/lib/product-price";
 import { orderJourney, JOURNEY_FILTERS, type Journey } from "@/lib/order-journey";
+import { paymentLabel } from "@/lib/order-status";
 import { FulfilmentTag, JourneyBadge } from "@/components/dashboard/order-journey";
 import { useActionState, useMemo, useState, useTransition } from "react";
 import { Plus, PackageSearch, Search, Trash2 } from "lucide-react";
@@ -182,7 +183,7 @@ export function OrdersClient({
             >
               {(["All", ...PAYMENT_STATUSES] as const).map((s) => (
                 <option key={s} value={s}>
-                  {s}
+                  {s === "All" ? "All" : paymentLabel(s)}
                 </option>
               ))}
             </select>
@@ -370,7 +371,10 @@ function OrderGroupRow({
                   {summary}, {naira(total)}
                 </div>
                 <div className="mt-1 text-[11px] text-mist">
-                  {first.location} · {first.payment_status}
+                  {first.location} ·{" "}
+                  <span className={first.payment_status === "paid" ? "font-semibold text-success" : "font-semibold text-destructive"}>
+                    {paymentLabel(first.payment_status)}
+                  </span>
                 </div>
               </div>
               <div className="flex flex-col items-end gap-2">

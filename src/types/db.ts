@@ -336,6 +336,9 @@ export type Order = {
   rider: OrderRider;
   channel: OrderChannel;
   payment_status: OrderPaymentStatus;
+  /** When the order was marked paid, and the admin who did it (0053). */
+  paid_at: string | null;
+  paid_marked_by: string | null;
   payment_ref: string | null;
   customer_phone: string | null;
   customer_email: string | null;
