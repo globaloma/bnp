@@ -37,9 +37,14 @@ export async function getFcNetworkData() {
       .order("created_at", { ascending: false }),
     supabase
       .from("orders")
-      .select("*, merchant:partners(business_name, code)")
+      // orders has two links to partners (partner_id and created_by, 0032), so
+      // the embed must name the merchant one or PostgREST refuses the query.
+      .select("*, merchant:partners!orders_partner_id_fkey(business_name, code)")
       .order("placed_at", { ascending: false }),
   ]);
+  // A failed query would otherwise just look like "no orders" on every page.
+  if (products.error) console.error("[fc] products query failed:", products.error.message);
+  if (orders.error) console.error("[fc] orders query failed:", orders.error.message);
 
   return {
     products: (products.data ?? []).map((row) => {

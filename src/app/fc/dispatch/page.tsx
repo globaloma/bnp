@@ -55,12 +55,12 @@ export default async function DispatchPage() {
   const [{ data: packed }, { data: sent }, { data: carriers }] = await Promise.all([
     supabase
       .from("orders")
-      .select("*, merchant:partners(business_name, code)")
+      .select("*, merchant:partners!orders_partner_id_fkey(business_name, code)")
       .eq("status", "Packed")
       .order("updated_at"),
     supabase
       .from("orders")
-      .select("*, merchant:partners(business_name, code)")
+      .select("*, merchant:partners!orders_partner_id_fkey(business_name, code)")
       .eq("status", "Dispatched")
       .gte("updated_at", startOfDay.toISOString())
       .order("updated_at", { ascending: false }),
