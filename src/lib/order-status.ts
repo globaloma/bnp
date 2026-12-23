@@ -48,18 +48,23 @@ export function merchantStatusOptions(current: OrderStatus): OrderStatus[] {
 }
 
 /**
- * Statuses the warehouse may set by hand. Picking, Packed and Dispatched only
- * come from the pick and dispatch scan screens (enforced in the database,
- * migration 0024); by hand, staff can cancel before dispatch and record what
- * happened afterwards.
+ * Statuses the warehouse may set from the Orders page. Moving an order to
+ * Picking, Packed or Dispatched there runs the same database steps as the
+ * Picking and Dispatch screens (one-tap pick from bins, migration 0049, then
+ * dispatch), so bin counts stay right; staff can also cancel before dispatch
+ * and record what happened afterwards. Created (unpaid storefront) orders
+ * can only be cancelled.
  */
 export function fcStatusOptions(current: OrderStatus): OrderStatus[] {
   switch (current) {
     case "Created":
+      return ["Created", "Cancelled"];
     case "Reserved":
+      return ["Reserved", "Picking", "Packed", "Dispatched", "Cancelled"];
     case "Picking":
+      return ["Picking", "Packed", "Dispatched", "Cancelled"];
     case "Packed":
-      return [current, "Cancelled"];
+      return ["Packed", "Dispatched", "Cancelled"];
     case "Dispatched":
       return ["Dispatched", "Delivered", "Returned", "Damaged"];
     case "Delivered":

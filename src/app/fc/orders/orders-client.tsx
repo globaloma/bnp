@@ -187,6 +187,10 @@ function OrderRow({
     startTransition(async () => {
       const result = await updateOrderStatusAsFc(order.id, status);
       if (!result.ok) toast.error(result.error);
+      else if (status === "Packed" || status === "Dispatched") {
+        // These act on the whole order: every item is picked from its bins.
+        toast.success(`${order.order_ref} is now ${status}. All items were taken from their bins.`);
+      }
     });
   }
 
@@ -229,7 +233,7 @@ function OrderRow({
             onChange={(e) => onStatusChange(e.target.value as OrderStatus)}
             className="h-8 rounded-md border border-stone bg-card px-2 text-xs"
           >
-            {/* Picking, Packed and Dispatched come from the scan screens. */}
+            {/* Packed and Dispatched pick the whole order from its bins first (0049). */}
             {fcStatusOptions(order.status).map((s) => (
               <option key={s} value={s}>
                 {s}

@@ -7,7 +7,7 @@ import { Truck } from "lucide-react";
 import type { OrderRider, ScanResult, WarehouseLocation } from "@/types/db";
 import { ScanStation } from "@/components/warehouse/scan-station";
 import { useWarehouseLocation, WarehousePicker } from "@/components/warehouse/warehouse-picker";
-import { dispatchScan } from "../picking/actions";
+import { dispatchOrder, dispatchScan } from "../picking/actions";
 import { saveTrackingNumber } from "./actions";
 
 export type Parcel = {
@@ -42,6 +42,21 @@ export function DispatchStation({ packed, sentToday }: { packed: Parcel[]; sentT
     return [...justSent, ...sentToday].filter((p) => p.location === location);
   }, [packed, sentToday, sentCodes, location]);
 
+  const [sending, sendTransition] = useTransition();
+
+  /** Dispatch without scanning: the button on a waiting parcel. */
+  function sendParcel(p: Parcel) {
+    sendTransition(async () => {
+      const result = await dispatchOrder(p.partnerId, p.orderRef);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      setSentCodes((c) => [...c, p.packageCode]);
+      toast.success(result.message);
+    });
+  }
+
   async function handleScan(code: string): Promise<ScanResult> {
     const result = await dispatchScan(code);
     if (result.ok) setSentCodes((c) => [...c, code.trim().toUpperCase()]);
@@ -57,11 +72,17 @@ export function DispatchStation({ packed, sentToday }: { packed: Parcel[]; sentT
           allowQuantity={false}
           prompt="Scan the package label"
           idleTitle="Ready to dispatch"
-          idleBody="Scan each parcel as it leaves with the rider or customer."
+          idleBody="Scan each parcel as it leaves, or tap Dispatched on it in the list."
         />
 
         <div className="flex flex-col gap-4 xl:self-start">
-          <ParcelList title="Packed, waiting for a rider" parcels={waiting} empty="No parcels waiting." />
+          <ParcelList
+            title="Packed, waiting for a rider"
+            parcels={waiting}
+            empty="No parcels waiting."
+            onDispatch={sendParcel}
+            busy={sending}
+          />
           <ParcelList title="Dispatched today" parcels={sent} empty="Nothing dispatched yet today." muted />
         </div>
       </div>
@@ -74,11 +95,16 @@ function ParcelList({
   parcels,
   empty,
   muted,
+  onDispatch,
+  busy,
 }: {
   title: string;
   parcels: Parcel[];
   empty: string;
   muted?: boolean;
+  /** Shows a Dispatched button on each parcel (no scan needed). */
+  onDispatch?: (p: Parcel) => void;
+  busy?: boolean;
 }) {
   return (
     <div className="overflow-hidden rounded-lg border border-stone bg-card">
@@ -112,7 +138,19 @@ function ParcelList({
                 ) : null}
                 {p.carrier ? <TrackingField parcel={p} /> : null}
               </div>
-              <span className="max-w-[40%] shrink-0 text-right text-[11px] font-semibold text-graphite">{p.delivery}</span>
+              <div className="flex max-w-[40%] shrink-0 flex-col items-end gap-1.5">
+                <span className="text-right text-[11px] font-semibold text-graphite">{p.delivery}</span>
+                {onDispatch ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onDispatch(p)}
+                    className="rounded-md bg-teal px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-teal/85 disabled:opacity-50"
+                  >
+                    Dispatched
+                  </button>
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>

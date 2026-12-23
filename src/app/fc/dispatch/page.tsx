@@ -73,7 +73,7 @@ export default async function DispatchPage() {
     <>
       <PageHeader
         title="Dispatch"
-        description="Scan each package label as the rider collects it. The order becomes Dispatched and the stock leaves the warehouse."
+        description="When the rider or customer collects a parcel, tap Dispatched on it (or scan its label). The order becomes Dispatched and the stock leaves the warehouse."
       />
       <DispatchStation
         packed={groupParcels((packed ?? []) as Row[], carrierList)}

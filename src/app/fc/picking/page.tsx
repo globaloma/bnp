@@ -14,7 +14,7 @@ export default async function PickingPage() {
     <>
       <PageHeader
         title="Picking"
-        description="Paid orders waiting to be picked, oldest first. Open one order at a time, scan each bin and item, and the package label prints when the order is complete."
+        description="Paid orders waiting to be picked, oldest first. Open an order, collect the items from the bins shown, and tap Picked. A scanner is optional."
       />
       <PickListClient />
     </>

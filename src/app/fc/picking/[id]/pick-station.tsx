@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ArrowLeft, ArrowRight, CheckCircle2, Minus, PlayCircle, Printer, X } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, Check, CheckCircle2, ListChecks, Minus, PlayCircle, Printer, ScanLine, X } from "lucide-react";
 import { toast } from "sonner";
 import type { OrderRider, OrderStatus, ScanResult, WarehouseLocation } from "@/types/db";
 import { formatDate } from "@/lib/format";
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { OrderStatusBadge } from "@/components/dashboard/ui";
 import { ScanStation } from "@/components/warehouse/scan-station";
 import { findBin, type BinInfo } from "../../putaway/actions";
-import { pickScan, pickUndo, startPicking } from "../actions";
+import { pickFromBins, pickScan, pickUndo, startPicking } from "../actions";
 
 export type PickLine = {
   id: string;
@@ -45,6 +45,9 @@ export function PickStation({ order, initialLines }: { order: OrderInfo; initial
   const [status, setStatus] = useState<OrderStatus>(order.status);
   const [bin, setBin] = useState<BinInfo | null>(null);
   const [starting, startTransition] = useTransition();
+  const [picking, pickTransition] = useTransition();
+  // Scanning is optional: one-tap picking takes items from their bins.
+  const [showScanner, setShowScanner] = useState(false);
 
   const units = lines.reduce((s, l) => s + l.quantity, 0);
   const picked = lines.reduce((s, l) => s + l.picked, 0);
@@ -70,6 +73,23 @@ export function PickStation({ order, initialLines }: { order: OrderInfo; initial
       const result = await startPicking(order.partnerId, order.orderRef);
       if (result.ok) setStatus("Picking");
       else toast.error(result.message);
+    });
+  }
+
+  /** One-tap pick: one line, or the whole order when no product is given. */
+  function quickPick(productId?: string) {
+    pickTransition(async () => {
+      const result = await pickFromBins(order.partnerId, order.orderRef, productId);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      setLines((prev) =>
+        prev.map((l) => (l.product_id && (!productId || l.product_id === productId) ? { ...l, picked: l.quantity } : l)),
+      );
+      setStatus(result.complete ? "Packed" : "Picking");
+      toast.success(result.message);
+      router.refresh();
     });
   }
 
@@ -166,17 +186,56 @@ export function PickStation({ order, initialLines }: { order: OrderInfo; initial
           <div>
             <p className="text-xl font-bold">Ready to pick</p>
             <p className="mt-1 text-sm text-white/75">
-              Starting locks the order: the merchant can no longer edit or cancel it.
+              Collect the items from the bins listed below, then tap Pick all items. Picking locks the order: the
+              merchant can no longer edit or cancel it.
             </p>
           </div>
-          <Button size="xl" onClick={start} disabled={starting}>
-            <PlayCircle />
-            {starting ? "Starting" : "Start picking"}
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button size="xl" onClick={() => quickPick()} disabled={picking || starting}>
+              <ListChecks />
+              {picking ? "Picking" : "Pick all items"}
+            </Button>
+            <Button
+              size="xl"
+              variant="outline"
+              onClick={start}
+              disabled={picking || starting}
+              className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"
+            >
+              <PlayCircle />
+              {starting ? "Starting" : "Pick one by one"}
+            </Button>
+          </div>
         </div>
       ) : null}
 
       {status === "Picking" ? (
+        <div className="flex flex-col items-start gap-4 rounded-2xl bg-navy p-6 text-white sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xl font-bold">Picking: {units - picked} item{units - picked === 1 ? "" : "s"} to go</p>
+            <p className="mt-1 text-sm text-white/75">
+              Tap Picked on each line as you collect it, or Pick all once you have everything.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button size="xl" onClick={() => quickPick()} disabled={picking}>
+              <ListChecks />
+              {picking ? "Picking" : "Pick all remaining"}
+            </Button>
+            <Button
+              size="xl"
+              variant="outline"
+              onClick={() => setShowScanner((v) => !v)}
+              className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"
+            >
+              <ScanLine />
+              {showScanner ? "Hide scanner" : "Use a scanner"}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {status === "Picking" && showScanner ? (
         <ScanStation
           onScan={handleScan}
           prompt={bin ? `Scan items from bin ${bin.code}, or another bin` : "Scan the bin to pick from"}
@@ -278,6 +337,18 @@ export function PickStation({ order, initialLines }: { order: OrderInfo; initial
                 >
                   {l.picked}/{l.quantity}
                 </span>
+                {(status === "Reserved" || status === "Picking") && !done && l.product_id && l.bins.length > 0 ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={picking}
+                    onClick={() => quickPick(l.product_id as string)}
+                    aria-label={`Mark ${l.name} picked`}
+                  >
+                    <Check />
+                    Picked
+                  </Button>
+                ) : null}
                 {status === "Picking" && l.picked > 0 && l.product_id ? (
                   <button
                     type="button"

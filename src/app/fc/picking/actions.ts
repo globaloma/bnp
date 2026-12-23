@@ -75,6 +75,46 @@ export async function pickScan(
   return result;
 }
 
+/**
+ * One-tap pick (migration 0049): takes the units from the bins the system
+ * knows hold them, no scanning. One line when productId is given, otherwise
+ * everything still to pick. Starts picking if needed; Packed when complete.
+ */
+export async function pickFromBins(partnerId: string, ref: string, productId?: string): Promise<ScanResult> {
+  if (!uuid.safeParse(partnerId).success || !orderRef.safeParse(ref).success) {
+    return { ok: false, tone: "error", message: "Order not found." };
+  }
+  if (productId !== undefined && !uuid.safeParse(productId).success) {
+    return { ok: false, tone: "error", message: "Item not found." };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("pick_from_bins", {
+    p_partner: partnerId,
+    p_order_ref: ref,
+    p_product: productId ?? null,
+  });
+  if (error) return { ok: false, tone: "error", message: friendlyError(error.message) };
+  revalidatePath("/fc/picking");
+  revalidatePath("/fc/dispatch");
+  revalidatePath("/fc/orders");
+  revalidatePath("/fc");
+  return data as ScanResult;
+}
+
+/** Marks a packed order Dispatched without scanning its label (same checks as the scan). */
+export async function dispatchOrder(partnerId: string, ref: string): Promise<ScanResult> {
+  if (!uuid.safeParse(partnerId).success || !orderRef.safeParse(ref).success) {
+    return { ok: false, tone: "error", message: "Order not found." };
+  }
+  const supabase = await createClient();
+  const { data: code, error: codeError } = await supabase.rpc("package_code", {
+    p_partner: partnerId,
+    p_order_ref: ref,
+  });
+  if (codeError || !code) return { ok: false, tone: "error", message: "Order not found." };
+  return dispatchScan(code as string);
+}
+
 export async function pickUndo(partnerId: string, ref: string, productId: string): Promise<ScanResult> {
   if (!uuid.safeParse(partnerId).success || !uuid.safeParse(productId).success) {
     return { ok: false, tone: "error", message: "Nothing to take back." };
