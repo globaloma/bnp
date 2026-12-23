@@ -228,3 +228,41 @@ export async function resendOrder(partnerId: string, orderRef: string): Promise<
   if (result.ok) refresh();
   return result;
 }
+
+// Orders still in the building (or cancelled) can be deleted by warehouse
+// staff; the database releases any stock they held. Once an order has left
+// the warehouse it's a delivery and billing record, so only an admin can
+// delete it (stock that left is not put back).
+const FC_DELETABLE = ["Created", "Reserved", "Picking", "Packed", "Cancelled"];
+
+export async function deleteOrderAsFc(partnerId: string, orderRef: string): Promise<Result> {
+  if (!valid(partnerId, orderRef)) return { ok: false, error: "Order not found." };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: "Sign in again." };
+  const { data: me } = await supabase.from("partners").select("role, is_admin").eq("id", user.id).maybeSingle();
+  const isAdmin = Boolean(me?.is_admin);
+  if (!isAdmin && me?.role !== "fulfillment_center") {
+    return { ok: false, error: "Only warehouse staff can delete orders here." };
+  }
+
+  // The service client: warehouse staff have no delete policy on orders.
+  // The role check above is what authorises this.
+  const admin = createAdminClient();
+  const { data: lines } = await admin
+    .from("orders")
+    .select("status")
+    .eq("partner_id", partnerId)
+    .eq("order_ref", orderRef);
+  if (!lines?.length) return { ok: false, error: "Order not found." };
+  if (!isAdmin && lines.some((l) => !FC_DELETABLE.includes(l.status))) {
+    return { ok: false, error: "This order has left the warehouse, so only an admin can delete it." };
+  }
+
+  const { error } = await admin.from("orders").delete().eq("partner_id", partnerId).eq("order_ref", orderRef);
+  if (error) return { ok: false, error: friendlyError(error.message) };
+  refresh();
+  return { ok: true, message: `${orderRef} deleted.` };
+}

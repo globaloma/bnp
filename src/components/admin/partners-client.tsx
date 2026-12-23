@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState, Panel } from "@/components/dashboard/ui";
-import { setPartnerStatus, setSupervisor } from "@/app/admin/partners/actions";
+import { deleteMerchantAccount, setPartnerStatus, setSupervisor } from "@/app/admin/partners/actions";
 
 type StatusFilter = "All" | PartnerStatus;
 type AccountType = "Standard" | "Enterprise" | "Fulfillment center";
@@ -196,6 +196,9 @@ function PartnerRow({
   const [reasonInput, setReasonInput] = useState("");
   const [pending, startTransition] = useTransition();
   const [supervisor, setSupervisorState] = useState(partner.is_supervisor);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteName, setDeleteName] = useState("");
+  const [deleted, setDeleted] = useState(false);
 
   const waNumber = partner.phone ?? partner.store_whatsapp ?? null;
 
@@ -230,6 +233,21 @@ function PartnerRow({
       }
     });
   }
+
+  function remove() {
+    startTransition(async () => {
+      const result = await deleteMerchantAccount(partner.id, deleteName);
+      if (result.ok) {
+        toast.success(`${partner.business_name} was deleted`);
+        setConfirmDelete(false);
+        setDeleted(true);
+      } else {
+        toast.error(result.error);
+      }
+    });
+  }
+
+  if (deleted) return null;
 
   return (
     <tr className="bg-card">
@@ -332,8 +350,55 @@ function PartnerRow({
               Reactivate
             </Button>
           ) : null}
+          {partner.role === "merchant" && !partner.is_admin ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => setConfirmDelete(true)}
+              className="text-destructive"
+              title="Delete an invalid account (fake or duplicate signup)"
+            >
+              Delete
+            </Button>
+          ) : null}
         </div>
       </td>
+
+      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete {partner.business_name}?</DialogTitle>
+          </DialogHeader>
+          <p className="mb-2 text-sm text-graphite">
+            For invalid accounts only, such as a fake or duplicate signup. This permanently removes the account and its
+            login, and can&apos;t be undone. Accounts with orders, stock, invoices or wallet money can&apos;t be deleted;
+            suspend those instead.
+          </p>
+          <label className="text-xs font-semibold text-graphite">
+            Type <span className="font-mono text-navy">{partner.business_name}</span> to confirm
+          </label>
+          <input
+            value={deleteName}
+            onChange={(e) => setDeleteName(e.target.value)}
+            className="mt-1 h-9 w-full rounded-md border border-stone bg-white px-2.5 text-sm text-navy outline-none focus-visible:border-teal focus-visible:ring-2 focus-visible:ring-teal/25"
+          />
+          <div className="mt-3 flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirmDelete(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={pending || deleteName.trim().toLowerCase() !== partner.business_name.trim().toLowerCase()}
+              onClick={remove}
+            >
+              Delete permanently
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={confirmSuspend} onOpenChange={setConfirmSuspend}>
         <DialogContent className="max-w-sm">

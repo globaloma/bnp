@@ -38,6 +38,7 @@ import {
   markInTransit,
   markPickedUp,
   pickForCollection,
+  deleteOrderAsFc,
   resendOrder,
   setOrderPaid,
 } from "./journey-actions";
@@ -296,6 +297,20 @@ function OrderCard({ lines, journey, isAdmin }: { lines: OrderWithMerchant[]; jo
         ? ["Returned", "Damaged"]
         : [];
 
+  // Warehouse staff delete orders still in the building (or cancelled);
+  // admins can delete any order.
+  const IN_BUILDING = ["Created", "Reserved", "Picking", "Packed", "Cancelled"];
+  const canDelete = isAdmin || lines.every((l) => IN_BUILDING.includes(l.status));
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  function removeOrder() {
+    startTransition(async () => {
+      const r = await deleteOrderAsFc(first.partner_id, first.order_ref);
+      if (r.ok) toast.success(r.message);
+      else toast.error(r.error);
+      setConfirmingDelete(false);
+    });
+  }
+
   return (
     <Panel accent={ACCENT[journey.tone]}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -415,18 +430,22 @@ function OrderCard({ lines, journey, isAdmin }: { lines: OrderWithMerchant[]; jo
             className={cn(
               smallButton,
               first.payment_status === "paid" ? "" : "border-success/50 text-success hover:text-success",
-              moreOptions.length === 0 && "ml-auto",
+              moreOptions.length === 0 && !canDelete && "ml-auto",
             )}
           >
             <BadgeCheck className="size-3.5" />
             {first.payment_status === "paid" ? "Mark unpaid" : "Mark paid"}
           </button>
         ) : null}
-        {moreOptions.length > 0 ? (
+        {moreOptions.length > 0 || canDelete ? (
           <select
             value=""
             disabled={isPending}
-            onChange={(e) => e.target.value && setAll(e.target.value as OrderStatus)}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === "__delete") setConfirmingDelete(true);
+              else if (v) setAll(v as OrderStatus);
+            }}
             className="ml-auto h-7 rounded-md border border-stone bg-card px-2 text-[11px] text-graphite"
             aria-label="More actions"
           >
@@ -436,7 +455,21 @@ function OrderCard({ lines, journey, isAdmin }: { lines: OrderWithMerchant[]; jo
                 {s === "Cancelled" ? "Cancel order" : `Mark ${s.toLowerCase()}`}
               </option>
             ))}
+            {canDelete ? <option value="__delete">Delete order</option> : null}
           </select>
+        ) : null}
+        {confirmingDelete ? (
+          <div className="mt-1 flex w-full flex-wrap items-center gap-2 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            <span className="flex-1">
+              Delete {first.order_ref} permanently? Any stock it holds is released. This can&apos;t be undone.
+            </span>
+            <Button size="sm" variant="destructive" disabled={isPending} onClick={removeOrder}>
+              Delete
+            </Button>
+            <Button size="sm" variant="ghost" disabled={isPending} onClick={() => setConfirmingDelete(false)}>
+              Keep it
+            </Button>
+          </div>
         ) : null}
         {emailing ? (
           <div className="mt-1 w-full">
