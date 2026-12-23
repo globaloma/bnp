@@ -1,0 +1,178 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
+import { friendlyError } from "@/lib/deliveries";
+import { emailOrderDeclined } from "@/lib/order-declined-email";
+import { requestDeliveryConfirmation } from "@/lib/delivery-feedback";
+import { isPickupMethod } from "@/lib/order-journey";
+import type { ScanResult } from "@/types/db";
+import { dispatchOrder, pickFromBins } from "../picking/actions";
+
+// The order journey from the warehouse side (migration 0051). Each step acts
+// on the whole order and goes through a database function that checks the
+// caller is warehouse staff.
+//
+//   Delivery: accept -> assign rider -> picked up -> in transit -> delivered
+//   Pickup:   accept -> picking (one-tap pick) -> collected (delivered)
+
+type Result = { ok: true; message: string } | { ok: false; error: string };
+
+const uuid = z.string().uuid();
+const ref = z.string().trim().min(1).max(40);
+
+function valid(partnerId: string, orderRef: string): boolean {
+  return uuid.safeParse(partnerId).success && ref.safeParse(orderRef).success;
+}
+
+function refresh() {
+  revalidatePath("/fc/orders");
+  revalidatePath("/fc/picking");
+  revalidatePath("/fc/dispatch");
+  revalidatePath("/fc");
+  revalidatePath("/dashboard/orders");
+}
+
+function fromScan(r: ScanResult): Result {
+  return r.ok ? { ok: true, message: r.message } : { ok: false, error: r.message };
+}
+
+async function rpc(fn: string, args: Record<string, unknown>): Promise<Result> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) return { ok: false, error: friendlyError(error.message) };
+  return fromScan(data as ScanResult);
+}
+
+/** The order's delivery method and where its slowest line is. */
+async function orderState(partnerId: string, orderRef: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("orders")
+    .select("status, delivery_method, rider_name, accepted_at")
+    .eq("partner_id", partnerId)
+    .eq("order_ref", orderRef)
+    .neq("status", "Cancelled");
+  if (!data?.length) return null;
+  const statuses = data.map((l) => l.status as string);
+  return {
+    method: (data[0].delivery_method as string | null) ?? null,
+    hasRider: data.some((l) => l.rider_name),
+    accepted: data.some((l) => l.accepted_at),
+    needsPicking: statuses.some((s) => s === "Reserved" || s === "Picking"),
+    packed: statuses.every((s) => s === "Packed"),
+    dispatched: statuses.every((s) => s === "Dispatched"),
+  };
+}
+
+export async function acceptOrder(partnerId: string, orderRef: string): Promise<Result> {
+  if (!valid(partnerId, orderRef)) return { ok: false, error: "Order not found." };
+  const result = await rpc("accept_order", { p_partner: partnerId, p_order_ref: orderRef });
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Declines (cancels) the order, which puts its stock back, and emails the merchant the reason. */
+export async function declineOrder(partnerId: string, orderRef: string, reason: string): Promise<Result> {
+  if (!valid(partnerId, orderRef)) return { ok: false, error: "Order not found." };
+  const result = await rpc("decline_order", {
+    p_partner: partnerId,
+    p_order_ref: orderRef,
+    p_reason: reason.slice(0, 300),
+  });
+  if (result.ok) {
+    after(() => emailOrderDeclined(partnerId, orderRef));
+    refresh();
+  }
+  return result;
+}
+
+export async function assignRider(partnerId: string, orderRef: string, name: string, phone: string): Promise<Result> {
+  if (!valid(partnerId, orderRef)) return { ok: false, error: "Order not found." };
+  const result = await rpc("assign_rider", {
+    p_partner: partnerId,
+    p_order_ref: orderRef,
+    p_name: name.slice(0, 80),
+    p_phone: phone.slice(0, 30),
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Pickup: pick the whole order from its bins; it's then ready for collection. */
+export async function pickForCollection(partnerId: string, orderRef: string): Promise<Result> {
+  if (!valid(partnerId, orderRef)) return { ok: false, error: "Order not found." };
+  const result = fromScan(await pickFromBins(partnerId, orderRef));
+  if (result.ok) refresh();
+  return result;
+}
+
+/**
+ * Delivery: the rider has collected the parcel. Picks anything still to pick
+ * from its bins, then dispatches it (stock leaves the warehouse).
+ */
+export async function markPickedUp(partnerId: string, orderRef: string): Promise<Result> {
+  if (!valid(partnerId, orderRef)) return { ok: false, error: "Order not found." };
+  const state = await orderState(partnerId, orderRef);
+  if (!state) return { ok: false, error: "Order not found." };
+  if (!state.accepted) return { ok: false, error: "Accept the order first." };
+  if (state.method === "bnp_dispatch" && !state.hasRider) return { ok: false, error: "Assign a rider first." };
+  if (state.needsPicking) {
+    const picked = await pickFromBins(partnerId, orderRef);
+    if (!picked.ok) return { ok: false, error: picked.message };
+  }
+  const sent = fromScan(await dispatchOrder(partnerId, orderRef));
+  refresh();
+  return sent.ok ? { ok: true, message: "Picked up. The parcel is with the rider." } : sent;
+}
+
+export async function markInTransit(partnerId: string, orderRef: string): Promise<Result> {
+  if (!valid(partnerId, orderRef)) return { ok: false, error: "Order not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_delivery_progress", {
+    p_partner: partnerId,
+    p_order_ref: orderRef,
+    p_progress: "in_transit",
+    p_note: null,
+  });
+  if (error) return { ok: false, error: friendlyError(error.message) };
+  refresh();
+  return { ok: true, message: "Marked in transit." };
+}
+
+/**
+ * Delivered. For a pickup this is the collection: anything not yet picked is
+ * picked from its bins and the order is handed over (dispatched) first.
+ */
+export async function markDelivered(partnerId: string, orderRef: string): Promise<Result> {
+  if (!valid(partnerId, orderRef)) return { ok: false, error: "Order not found." };
+  const state = await orderState(partnerId, orderRef);
+  if (!state) return { ok: false, error: "Order not found." };
+  if (!state.accepted) return { ok: false, error: "Accept the order first." };
+
+  if (!state.dispatched) {
+    if (!isPickupMethod(state.method)) {
+      return { ok: false, error: "Mark it picked up by the rider first." };
+    }
+    if (state.needsPicking) {
+      const picked = await pickFromBins(partnerId, orderRef);
+      if (!picked.ok) return { ok: false, error: picked.message };
+    }
+    const handed = await dispatchOrder(partnerId, orderRef);
+    if (!handed.ok) return { ok: false, error: handed.message };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("orders")
+    .update({ status: "Delivered" })
+    .eq("partner_id", partnerId)
+    .eq("order_ref", orderRef)
+    .eq("status", "Dispatched");
+  if (error) return { ok: false, error: friendlyError(error.message) };
+  after(() => requestDeliveryConfirmation(partnerId, orderRef));
+  refresh();
+  return { ok: true, message: isPickupMethod(state.method) ? "Collected. Order delivered." : "Delivered." };
+}

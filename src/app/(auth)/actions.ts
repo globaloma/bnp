@@ -85,8 +85,13 @@ export async function signIn(
   const home = roleHome(partnerRow?.role);
 
   const next = formData.get("next");
-  const target =
-    typeof next === "string" && next.startsWith(home) ? next : home;
+  // Warehouse staff may also come back to an order they were asked to accept
+  // or decline from an email (/order-review/{merchant}/{ref}).
+  const allowed =
+    typeof next === "string" &&
+    !next.startsWith("//") &&
+    (next.startsWith(home) || (partnerRow?.role === "fulfillment_center" && next.startsWith("/order-review/")));
+  const target = allowed ? next : home;
 
   revalidatePath(home, "layout");
   redirect(target);

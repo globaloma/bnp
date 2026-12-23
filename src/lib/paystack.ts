@@ -151,6 +151,8 @@ async function sendNewOrderAlert(orderRows: OrderPaymentRow[]) {
   }
 
   await alertFulfillmentCenters({
+    partnerId,
+    fulfilment: orderRows[0].rider === "BNP Fleet" ? "delivery" : "pickup",
     merchantName: partner?.business_name ?? "A merchant",
     orderRef,
     customerName,

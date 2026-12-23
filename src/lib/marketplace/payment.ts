@@ -88,6 +88,8 @@ async function notify(rows: Row[], shopOrigin: string) {
       });
     }
     await alertFulfillmentCenters({
+      partnerId: first.partner_id,
+      fulfilment: first.rider === "Pickup" ? "pickup" : "delivery",
       merchantName: (partner?.business_name as string) ?? "A merchant",
       orderRef: first.order_ref,
       customerName: first.customer_name,

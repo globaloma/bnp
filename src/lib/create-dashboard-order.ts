@@ -5,6 +5,7 @@ import { unitPrice } from "@/lib/product-price";
 import { computeMultiLineTotals, generateOrderRef } from "@/lib/orders";
 import { orderSchema, type ActionResult } from "@/lib/schemas/order";
 import { alertFulfillmentCenters } from "@/lib/notifications";
+import { fulfilmentOf } from "@/lib/order-journey";
 import { sendQueuedLowStockAlerts } from "@/lib/low-stock-email";
 import { priceDelivery } from "@/lib/delivery-pricing";
 import type { DeliveryMethod } from "@/lib/delivery-methods";
@@ -189,6 +190,8 @@ export async function createDashboardOrder(
   after(() => sendQueuedLowStockAlerts());
   after(() =>
     alertFulfillmentCenters({
+      partnerId,
+      fulfilment: fulfilmentOf(method),
       merchantName: partner?.business_name ?? "A merchant",
       orderRef,
       customerName: d.customerName,

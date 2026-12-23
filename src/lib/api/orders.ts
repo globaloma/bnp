@@ -7,6 +7,7 @@ import { priceDelivery } from "@/lib/delivery-pricing";
 import { computeMultiLineTotals, generateOrderRef } from "@/lib/orders";
 import { unitPrice } from "@/lib/product-price";
 import { alertFulfillmentCenters } from "@/lib/notifications";
+import { fulfilmentOf } from "@/lib/order-journey";
 import { sendQueuedLowStockAlerts } from "@/lib/low-stock-email";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { OrderStatus, WarehouseLocation } from "@/types/db";
@@ -571,6 +572,8 @@ export async function createApiOrder(auth: ApiAuth, d: CreateOrderInput): Promis
   after(() => sendQueuedLowStockAlerts());
   after(() =>
     alertFulfillmentCenters({
+      partnerId: auth.partnerId,
+      fulfilment: fulfilmentOf(method),
       merchantName: (partner.business_name as string) ?? "A merchant",
       orderRef,
       customerName: d.customer.name,

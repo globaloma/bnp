@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin } from "lucide-react";
+import { MapPin, Store, Truck } from "lucide-react";
 import {
   availableMethods,
   carrierZones,
@@ -11,6 +11,7 @@ import {
   type DeliveryOptions,
 } from "@/lib/delivery-methods";
 import { naira } from "@/lib/format";
+import { isPickupMethod } from "@/lib/order-journey";
 import { company } from "@/lib/site-content";
 import { cn } from "@/lib/utils";
 
@@ -58,39 +59,96 @@ export function DeliveryPicker({
   loading?: boolean;
 }) {
   const methods = availableMethods(options, "merchant");
+  // Two choices for the merchant: BNP delivers it, or it's collected from the
+  // warehouse (by the customer, or by the merchant's own rider).
+  const deliveryMethods = methods.filter((m) => !isPickupMethod(m));
+  const pickupMethods = methods.filter((m) => isPickupMethod(m));
+  const mode = isPickupMethod(choice.method) ? "pickup" : "delivery";
   const set = (patch: Partial<DeliveryChoice>) => onChange({ ...choice, ...patch });
   const isCarrier = isCarrierMethod(choice.method, options.carriers);
 
+  function chooseMode(next: "delivery" | "pickup") {
+    if (next === mode) return;
+    const method = next === "delivery" ? deliveryMethods[0] : pickupMethods[0];
+    if (method) set({ method, zone: "" });
+  }
+
+  const tile = (active: boolean) =>
+    cn(
+      "rounded-md border px-2.5 py-2 text-left transition-colors",
+      active ? "border-teal bg-teal/10" : "border-stone hover:border-teal/50",
+    );
+
   return (
     <fieldset className="rounded-lg border border-stone bg-white p-3">
-      <legend className="px-1 text-xs font-semibold text-graphite">Delivery from {options.hub}</legend>
+      <legend className="px-1 text-xs font-semibold text-graphite">Delivery or pickup, from {options.hub}</legend>
       <input type="hidden" name="deliveryMethod" value={choice.method} />
       <input type="hidden" name="deliveryZone" value={choice.method === "walk_in" || choice.method === "own_rider" ? "" : choice.zone} />
       <input type="hidden" name="weightKg" value={choice.weightKg} />
       <input type="hidden" name="deliveryFee" value={choice.method === "own_rider" ? choice.ownFee : 0} />
       <input type="hidden" name="pickupAt" value={choice.method === "walk_in" ? choice.pickupAt : ""} />
 
-      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-        {methods.map((id) => {
-          const m = methodInfo(options, id);
-          const active = choice.method === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => set({ method: id, zone: "" })}
-              className={cn(
-                "rounded-md border px-2.5 py-2 text-left transition-colors",
-                active ? "border-teal bg-teal/10" : "border-stone hover:border-teal/50",
-              )}
-            >
-              <span className="block text-xs font-semibold text-navy">{m.label}</span>
-              <span className="block text-[10px] leading-tight text-mist">{m.blurb}</span>
-            </button>
-          );
-        })}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          aria-pressed={mode === "delivery"}
+          disabled={deliveryMethods.length === 0}
+          onClick={() => chooseMode("delivery")}
+          className={cn(tile(mode === "delivery"), "py-3 disabled:opacity-40")}
+        >
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-navy">
+            <Truck className="size-4 text-teal" />
+            Delivery
+          </span>
+          <span className="block text-[11px] leading-tight text-mist">We deliver it to your customer</span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === "pickup"}
+          disabled={pickupMethods.length === 0}
+          onClick={() => chooseMode("pickup")}
+          className={cn(tile(mode === "pickup"), "py-3 disabled:opacity-40")}
+        >
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-navy">
+            <Store className="size-4 text-teal" />
+            Pickup
+          </span>
+          <span className="block text-[11px] leading-tight text-mist">Collected from our warehouse</span>
+        </button>
       </div>
+
+      {mode === "delivery" && deliveryMethods.length > 1 ? (
+        <div className="mt-3">
+          <span className={labelClass}>Delivered by</span>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {deliveryMethods.map((id) => {
+              const m = methodInfo(options, id);
+              return (
+                <button key={id} type="button" aria-pressed={choice.method === id} onClick={() => set({ method: id, zone: "" })} className={tile(choice.method === id)}>
+                  <span className="block text-xs font-semibold text-navy">{m.label}</span>
+                  <span className="block text-[10px] leading-tight text-mist">{m.blurb}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {mode === "pickup" ? (
+        <div className="mt-3">
+          <span className={labelClass}>Who&apos;s collecting?</span>
+          <div className="grid grid-cols-2 gap-1.5">
+            {pickupMethods.map((id) => (
+              <button key={id} type="button" aria-pressed={choice.method === id} onClick={() => set({ method: id, zone: "" })} className={tile(choice.method === id)}>
+                <span className="block text-xs font-semibold text-navy">{id === "walk_in" ? "Your customer" : "Your rider"}</span>
+                <span className="block text-[10px] leading-tight text-mist">
+                  {id === "walk_in" ? "Free, at a time you choose" : "Your own rider picks it up"}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <div className="mt-3 grid grid-cols-2 gap-3">
         {choice.method === "bnp_dispatch" ? (
@@ -167,14 +225,14 @@ export function DeliveryPicker({
 
         {choice.method === "own_rider" ? (
           <div className="col-span-2">
-            <label className={labelClass}>Delivery price (₦)</label>
+            <label className={labelClass}>What you charge your customer for your rider (₦, optional)</label>
             <input
               type="number"
               min="0"
               step="0.01"
               value={choice.ownFee}
               onChange={(e) => set({ ownFee: Math.max(0, Number(e.target.value) || 0) })}
-              placeholder="What you're charging for the rider"
+              placeholder="0"
               className={fieldClass}
             />
           </div>

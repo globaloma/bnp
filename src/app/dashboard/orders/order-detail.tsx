@@ -23,6 +23,8 @@ import {
   setDeliveryProgress,
 } from "./actions";
 import { DeliveryProgressControl } from "@/components/dashboard/delivery-progress";
+import { orderJourney } from "@/lib/order-journey";
+import { FulfilmentTag, JourneyBadge, JourneyTracker } from "@/components/dashboard/order-journey";
 import type { ActionResult } from "@/lib/schemas/order";
 
 const fieldClass =
@@ -132,8 +134,36 @@ export function OrderDetail({
     }
   }
 
+  const journey = orderJourney(lines);
+
   return (
     <div className="flex max-h-[75vh] flex-col gap-4 overflow-y-auto pr-1">
+      <div className="rounded-lg border border-stone bg-card p-3">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <FulfilmentTag journey={journey} />
+          <JourneyBadge journey={journey} />
+        </div>
+        <JourneyTracker journey={journey} />
+        {journey.rider ? (
+          <p className="mt-3 text-xs text-graphite">
+            <span className="font-semibold text-navy">Rider:</span> {journey.rider.name}
+            {journey.rider.phone ? (
+              <>
+                {" · "}
+                <a href={`tel:${journey.rider.phone}`} className="text-teal-700 hover:underline">
+                  {journey.rider.phone}
+                </a>
+              </>
+            ) : null}
+          </p>
+        ) : null}
+        {journey.exception === "declined" ? (
+          <p className="mt-3 rounded-md bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
+            <span className="font-semibold">Declined by the warehouse:</span> {journey.declinedReason}. The stock is
+            back in your available count.
+          </p>
+        ) : null}
+      </div>
       <div className="rounded-lg border border-stone bg-card p-3 text-xs">
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold text-navy">{first.customer_name}</span>
@@ -208,7 +238,7 @@ export function OrderDetail({
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-1.5">
-                  <OrderStatusBadge status={line.status} />
+                  {line.status === "Cancelled" ? <OrderStatusBadge status={line.status} /> : null}
                   <span className="text-sm font-semibold text-navy">{naira(line.total)}</span>
                 </div>
               </div>

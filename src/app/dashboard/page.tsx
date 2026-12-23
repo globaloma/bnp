@@ -15,7 +15,6 @@ import { naira } from "@/lib/format";
 import { MILESTONE_TARGET } from "@/types/db";
 import {
   EmptyState,
-  OrderStatusBadge,
   PageHeader,
   Panel,
   StatCard,
@@ -29,6 +28,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { WarehouseSplit } from "@/components/dashboard/warehouse-split";
+import { orderJourney } from "@/lib/order-journey";
+import { JourneyBadge } from "@/components/dashboard/order-journey";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -137,7 +138,7 @@ export default async function DashboardOverviewPage() {
                       <TableCell>{o.product_name}</TableCell>
                       <TableCell>{o.location}</TableCell>
                       <TableCell>
-                        <OrderStatusBadge status={o.status} />
+                        <JourneyBadge journey={orderJourney(orders.filter((x) => x.order_ref === o.order_ref))} />
                       </TableCell>
                     </TableRow>
                   ))}

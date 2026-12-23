@@ -1,12 +1,13 @@
 "use client";
 
 import { onPromo, unitPrice } from "@/lib/product-price";
-import { STATUS_ACCENT } from "@/lib/order-status";
+import { orderJourney, JOURNEY_FILTERS, type Journey } from "@/lib/order-journey";
+import { FulfilmentTag, JourneyBadge } from "@/components/dashboard/order-journey";
 import { useActionState, useMemo, useState, useTransition } from "react";
 import { Plus, PackageSearch, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import type { Order, OrderPaymentStatus, OrderStatus, Product } from "@/types/db";
-import { ORDER_STATUSES, LOCATIONS } from "@/types/db";
+import type { Order, OrderPaymentStatus, Product } from "@/types/db";
+import { LOCATIONS } from "@/types/db";
 import { naira, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { computeMultiLineTotals } from "@/lib/orders";
@@ -18,8 +19,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { EmptyState, OrderStatusBadge, Panel } from "@/components/dashboard/ui";
-import { DeliveryProgressTag } from "@/components/dashboard/delivery-progress";
+import { EmptyState, Panel } from "@/components/dashboard/ui";
 import { groupOrdersByRef } from "@/lib/orders";
 import { createOrder, deleteOrderGroups } from "./actions";
 import type { ActionResult } from "@/lib/schemas/order";
@@ -53,7 +53,8 @@ export function OrdersClient({
   deliveryOptions: Partial<Record<WarehouseLocation, DeliveryOptions>>;
   autoSummaryEmail: boolean;
 }) {
-  const [statusFilter, setStatusFilter] = useState<"All" | OrderStatus>("All");
+  const [stageFilter, setStageFilter] = useState<"All" | (typeof JOURNEY_FILTERS)[number]>("All");
+  const [typeFilter, setTypeFilter] = useState<"All" | "delivery" | "pickup">("All");
   const [paymentFilter, setPaymentFilter] = useState<"All" | OrderPaymentStatus>("All");
   const [locFilter, setLocFilter] = useState<"All" | (typeof LOCATIONS)[number]>(
     "All",
@@ -68,13 +69,16 @@ export function OrdersClient({
     const q = search.trim().toLowerCase();
     const filtered = orders.filter(
       (o) =>
-        (statusFilter === "All" || o.status === statusFilter) &&
         (paymentFilter === "All" || o.payment_status === paymentFilter) &&
         (locFilter === "All" || o.location === locFilter),
     );
     // Search matches per order, not per line: if any product in a multi-item
     // order matches, the whole order shows, with all of its items.
-    const grouped = Array.from(groupOrdersByRef(filtered).entries()).filter(
+    // Journey stage and delivery/pickup are per order, so filter after grouping.
+    const grouped = Array.from(groupOrdersByRef(filtered).entries()).filter(([, lines]) => {
+      const j = orderJourney(lines);
+      return (stageFilter === "All" || j.label === stageFilter) && (typeFilter === "All" || j.fulfilment === typeFilter);
+    }).filter(
       ([orderRef, lines]) =>
         q === "" ||
         orderRef.toLowerCase().includes(q) ||
@@ -85,7 +89,7 @@ export function OrdersClient({
       (a, b) =>
         new Date(b[1][0].placed_at).getTime() - new Date(a[1][0].placed_at).getTime(),
     );
-  }, [orders, statusFilter, paymentFilter, locFilter, search]);
+  }, [orders, stageFilter, typeFilter, paymentFilter, locFilter, search]);
 
   const allSelected = groups.length > 0 && selected.size === groups.length;
 
@@ -118,20 +122,39 @@ export function OrdersClient({
   return (
     <div>
       <div className="mb-4 flex flex-wrap gap-2">
-        {(["All", ...ORDER_STATUSES] as const).map((s) => (
+        {(
+          [
+            ["All", "All orders"],
+            ["delivery", "Delivery"],
+            ["pickup", "Pickup"],
+          ] as const
+        ).map(([value, label]) => (
           <button
-            key={s}
-            onClick={() => setStatusFilter(s)}
+            key={value}
+            onClick={() => setTypeFilter(value)}
             className={cn(
               "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
-              statusFilter === s
+              typeFilter === value
                 ? "border-navy bg-navy text-white"
                 : "border-stone bg-card text-graphite hover:border-teal/40",
             )}
           >
-            {s}
+            {label}
           </button>
         ))}
+        <select
+          value={stageFilter}
+          onChange={(e) => setStageFilter(e.target.value as typeof stageFilter)}
+          aria-label="Stage"
+          className="h-8 rounded-full border border-stone bg-card px-3 text-xs font-semibold text-graphite"
+        >
+          <option value="All">All stages</option>
+          {JOURNEY_FILTERS.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone bg-card p-2.5">
@@ -288,7 +311,13 @@ export function OrdersClient({
   );
 }
 
-const ACCENT = STATUS_ACCENT;
+const ACCENT: Record<Journey["tone"], "gold" | "teal" | "none" | "destructive"> = {
+  waiting: "gold",
+  active: "teal",
+  done: "none",
+  problem: "destructive",
+  stopped: "none",
+};
 
 function OrderGroupRow({
   orderRef,
@@ -306,7 +335,7 @@ function OrderGroupRow({
   const [open, setOpen] = useState(false);
   const first = lines[0];
   const total = lines.reduce((sum, l) => sum + l.total, 0);
-  const allSameStatus = lines.every((l) => l.status === first.status);
+  const journey = orderJourney(lines);
   const itemCount = lines.reduce((sum, l) => sum + l.quantity, 0);
   const summary =
     lines.length === 1
@@ -328,7 +357,7 @@ function OrderGroupRow({
           onClick={() => setOpen(true)}
           className="block w-full pl-7 text-left"
         >
-          <Panel accent={allSameStatus ? ACCENT[first.status] : "none"}>
+          <Panel accent={ACCENT[journey.tone]}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="font-mono text-xs font-semibold text-teal">
@@ -341,20 +370,14 @@ function OrderGroupRow({
                   {summary}, {naira(total)}
                 </div>
                 <div className="mt-1 text-[11px] text-mist">
-                  {first.location} · {first.rider} · {first.payment_status}
+                  {first.location} · {first.payment_status}
                 </div>
               </div>
               <div className="flex flex-col items-end gap-2">
-                {allSameStatus ? (
-                  <div className="flex items-center gap-1.5">
-                    <DeliveryProgressTag order={first} />
-                    <OrderStatusBadge status={first.status} />
-                  </div>
-                ) : (
-                  <span className="inline-flex items-center rounded-full bg-mist/20 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-graphite uppercase">
-                    Mixed status
-                  </span>
-                )}
+                <div className="flex items-center gap-1.5">
+                  <FulfilmentTag journey={journey} />
+                  <JourneyBadge journey={journey} />
+                </div>
               </div>
             </div>
           </Panel>

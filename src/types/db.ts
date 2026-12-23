@@ -363,6 +363,14 @@ export type Order = {
   delivery_progress_at: string | null;
   delivery_failed_attempts: number;
   delivery_failure_note: string | null;
+  /** Order journey (migration 0051): the warehouse accepts or declines, then assigns a rider. */
+  accepted_at: string | null;
+  accepted_by: string | null;
+  declined_at: string | null;
+  declined_reason: string | null;
+  rider_name: string | null;
+  rider_phone: string | null;
+  rider_assigned_at: string | null;
   /** Set when an admin created the order for the merchant (0032). */
   created_by: string | null;
   /** BNP Shop (marketplace) orders, migration 0033. */
