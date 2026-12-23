@@ -12,7 +12,7 @@ export type OrderStatus =
   | "Damaged"
   | "Cancelled";
 export type OrderRider = "BNP Fleet" | "Own Rider" | "Pickup";
-export type OrderChannel = "dashboard" | "storefront" | "marketplace";
+export type OrderChannel = "dashboard" | "storefront" | "marketplace" | "api";
 export type OrderPaymentStatus = "pending" | "paid" | "failed";
 export type OrderDiscountType = "fixed" | "percentage";
 export type WalletTxnType = "Top-up" | "Deduction" | "Reward" | "Adjustment" | "Sale";

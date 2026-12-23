@@ -1,6 +1,6 @@
 # Public API v1 — handoff / context
 
-_Last updated: 2026-12-13_
+_Last updated: 2026-12-23_
 
 This note is the context to pick up the **Public API (v1)** work on another
 machine. It is written for whoever (human or Claude) continues the build.
@@ -66,26 +66,27 @@ at creation, and is unrecoverable — lost ⇒ revoke + re-mint.
      -d '{ "method": "gig", "hub": "Lagos", "zone": "Ikeja", "weightKg": 2.5 }'
    ```
 
-## Phase 2 — the actual next work (pending a scoping call)
+## Update 2026-12-23
 
-The roadmap in `docs/api/README.md` lists candidate endpoints; **which ones
-ship, and their exact contracts, are still to be settled with Cymcorp's
-integration team.** Likely:
+- Migration 0047 is applied. Merchants create/revoke their own keys in
+  **Dashboard → API keys** (`src/app/dashboard/developers`).
+- **Phase 2 (orders + tracking) is built:** migration `0048_api_orders.sql`,
+  `src/lib/api/orders.ts`, `POST/GET /api/v1/orders`,
+  `GET /api/v1/orders/{orderRef}`. Scopes `orders:write` / `orders:read`.
+  - Live orders are ordinary order lines (channel `api`, status Reserved),
+    priced and checked like a dashboard order; the DB reserves stock and bills.
+  - Test keys create **sandbox** orders kept only in `api_orders.sandbox`:
+    no order lines, no stock, no billing, no warehouse alert.
+  - `reference` (integrator's order id) is unique per merchant+environment and
+    claimed before any write, so retries can't duplicate an order (409).
+- Known gap (pre-existing, also true of dashboard orders): stock is checked
+  in app code, so two simultaneous orders for the last units can oversell.
 
-- **Create order** — submit an order for fulfilment (items, qty, ship-to,
-  delivery method). This is the big one: it writes real fulfilment + billing, so
-  `test` keys must be made to **not** touch real orders/billing (the migration
-  comment already flags this).
-- **Get order / shipment** — retrieve an order + shipment detail.
-- **Order status webhooks** — received → picked → dispatched → delivered.
-- **Inventory** — read stock per SKU.
+## Next candidates
 
-Each new endpoint: add its scope to `API_SCOPES` in `keys.ts`, authenticate +
-`hasScope` at the top of the handler, and reuse `apiOk`/`apiError`. New scopes
-have to be granted when minting (`API_SCOPES="shipping:quote,orders:write"`).
-
-There is a draft reply to the integration partner in
-`Reply_to_Santosh_Integration.docx` at the repo root (not part of the API code).
+- **Order status webhooks** (received → picked → dispatched → delivered).
+- **Cancel order** while still `received`.
+- **Inventory**: available stock per SKU.
 
 ## ⚠️ Repo convention — read before writing any code
 

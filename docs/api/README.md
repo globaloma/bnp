@@ -1,15 +1,15 @@
 # BNP Fulfillment API (v1)
 
-The BNP API lets your systems price shipments and (soon) submit and track orders
-for fulfilment from BNP's warehouses. This document covers **v1**.
+The BNP API lets your systems price shipments, submit orders for fulfilment
+from BNP's warehouses, and track them through to delivery. This document covers **v1**.
 
-> **Status.** Shipping **options** and **quote** are available for
-> sandbox testing with a `bnp_test_` key. Order submission, shipment retrieval
-> and status tracking are on the roadmap (see [Roadmap](#roadmap)).
+> **Status.** Shipping options and quotes, order submission and order
+> tracking are available. Build against a `bnp_test_` key first: test orders
+> are fully validated and priced but never reach the warehouse or your bill.
 
 - **Base URL:** `https://bnpfulfillment.com/api/v1`
 - **Format:** JSON request and response bodies; UTF-8.
-- **Currency:** all amounts are in Nigerian Naira (NGN), as whole Naira.
+- **Currency:** all amounts are in Nigerian Naira (NGN), to at most 2 decimal places.
 
 ---
 
@@ -55,15 +55,19 @@ Errors use a stable shape and an HTTP status code:
 | `400`  | Malformed JSON or invalid parameters |
 | `401`  | Missing, malformed, invalid or revoked key |
 | `403`  | Key lacks the required scope, or the account is not active |
-| `422`  | Valid request, but the shipment can't be priced (no rate / carrier declined) |
+| `404`  | The order doesn't exist on your account |
+| `409`  | An order with that `reference` already exists |
+| `422`  | Valid request that can't be fulfilled (no rate, unknown SKU, not enough stock) |
 | `429`  | Rate limit exceeded |
 | `5xx`  | Temporary server-side problem — retry with backoff |
 
-**Rate limits:** up to **120 requests/minute per key**. Over the limit returns
+**Rate limits:** up to **120 requests/minute per key** (60/minute for
+creating orders and listing shipping options). Over the limit returns
 `429`; back off and retry.
 
-**Scopes:** keys are granted specific scopes. Both shipping endpoints need
-`shipping:quote`.
+**Scopes:** keys are granted specific scopes: `shipping:quote` for the
+shipping endpoints, `orders:write` to create orders and `orders:read` to
+retrieve them. Keys created in your dashboard have all three.
 
 ---
 
@@ -177,17 +181,167 @@ curl -X POST https://bnpfulfillment.com/api/v1/shipping/quote \
 If the shipment can't be priced (no rate for that method/zone/weight, or the
 carrier declined), you get `422 not_priceable` — try another method or zone.
 
+### Create an order
+
+`POST /api/v1/orders`
+
+Submits an order for BNP to pick, pack and deliver from your stock. Items are
+priced from your BNP catalogue and delivery is priced exactly like
+[Get a shipping quote](#get-a-shipping-quote); both are returned in the
+response and billed to your BNP account.
+
+- **Live key:** the order goes to the warehouse straight away and the stock is
+  reserved for it.
+- **Test key:** a **sandbox** order. Every check runs and the order is priced,
+  but no stock is held, nothing is billed and the warehouse never sees it. You
+  can fetch it back like a live order; its status stays `received`.
+
+**Scope:** `orders:write` · **Rate limit:** 60 requests/minute per key
+
+**Request body**
+
+| Field               | Type    | Required | Notes |
+|---------------------|---------|----------|-------|
+| `reference`         | string  | yes      | **Your** order id (max 100 chars). Must be unique per environment: sending it again returns `409 duplicate_reference` instead of a second order, so retries are always safe. |
+| `customer.name`     | string  | yes      | Recipient's name. |
+| `customer.phone`    | string  | no       | Recipient's phone; strongly recommended for delivery. |
+| `customer.email`    | string  | no       | Recipient's email. |
+| `customer.address`  | string  | conditional | Delivery address. Required for every method except `walk_in`. |
+| `items[]`           | array   | yes      | 1–50 items. The same SKU listed twice is combined. |
+| `items[].sku`       | string  | yes      | Your product's SKU on BNP (shown in your BNP inventory). |
+| `items[].quantity`  | integer | yes      | Units, 1 or more. |
+| `delivery.method`   | string  | yes      | As in [List shipping options](#list-shipping-options). `own_rider` isn't accepted. |
+| `delivery.zone`     | string  | conditional | As in List shipping options. Required for every method except `walk_in`. |
+| `delivery.pickupAt` | string  | conditional | `walk_in` only: when the customer collects, ISO 8601 with offset, e.g. `2026-12-30T14:00:00+01:00`. |
+| `notes`             | string  | no       | Shown to the warehouse (max 1000 chars). |
+
+All items must be stocked at the same warehouse; the order ships from there.
+Shipment weight comes from your catalogue, so you don't send it.
+
+**Example**
+
+```bash
+curl -X POST https://bnpfulfillment.com/api/v1/orders \
+  -H "Authorization: Bearer bnp_test_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "reference": "SO-10042",
+    "customer": { "name": "Ada Obi", "phone": "08031234567", "address": "12 Admiralty Way, Lekki" },
+    "items": [ { "sku": "TEE-BLK-M", "quantity": 2 } ],
+    "delivery": { "method": "bnp_dispatch", "zone": "Lagos Zone 1" }
+  }'
+```
+
+**Response** `201 Created`: the [order](#the-order-object).
+
+**Errors specific to this endpoint**
+
+| Status | Code | Meaning |
+|--------|------|---------|
+| `400` | `invalid_request`, `zone_required`, `address_required`, `pickup_time_required`, `pickup_time_past`, `unsupported_method` | Fix the request and resend. |
+| `403` | `account_on_hold` | New orders are paused on your account (overdue invoice or wallet below minimum). |
+| `409` | `duplicate_reference` | An order with this `reference` already exists; the message names its `orderRef`. |
+| `422` | `unknown_sku` | A SKU isn't on your account. |
+| `422` | `insufficient_stock` | Not enough available stock; the message lists each SKU's available quantity. |
+| `422` | `mixed_locations` | Items are stocked at different warehouses; split the order. |
+| `422` | `not_priceable` | The delivery method/zone can't be priced. |
+
+---
+
+### Get an order
+
+`GET /api/v1/orders/{orderRef}`
+
+Returns one [order](#the-order-object) with its current status and tracking
+details. Poll it to follow an order through to delivery. With a live key you
+can look up any order on your account, including ones created in your BNP
+dashboard; a test key sees only its sandbox orders.
+
+**Scope:** `orders:read` · **Rate limit:** 120 requests/minute per key
+
+`404 order_not_found` if there's no such order on your account.
+
+---
+
+### List orders
+
+`GET /api/v1/orders`
+
+Orders you created through the API (in the key's environment), newest first.
+
+**Scope:** `orders:read` · **Rate limit:** 120 requests/minute per key
+
+| Query param | Notes |
+|-------------|-------|
+| `reference` | Find the order with **your** reference, e.g. to check whether a timed-out request went through. |
+| `limit`     | 1–100, default 20. |
+| `cursor`    | Pass the previous response's `nextCursor` to get the next page. |
+
+**Response** `200 OK`
+
+```json
+{ "data": { "orders": [ { "orderRef": "BNP-7K2QX9", "...": "..." } ], "nextCursor": null } }
+```
+
+`nextCursor` is `null` on the last page.
+
+---
+
+### The order object
+
+```json
+{
+  "orderRef": "BNP-7K2QX9",
+  "reference": "SO-10042",
+  "environment": "live",
+  "status": "dispatched",
+  "createdAt": "2026-12-23T10:15:00.000Z",
+  "customer": { "name": "Ada Obi", "phone": "08031234567", "email": null, "address": "12 Admiralty Way, Lekki" },
+  "items": [
+    { "sku": "TEE-BLK-M", "name": "Classic Tee (Black, M)", "quantity": 2, "unitPrice": 8500, "vat": 0, "total": 17000, "status": "dispatched" }
+  ],
+  "delivery": {
+    "method": "bnp_dispatch",
+    "zone": "Lagos Zone 1",
+    "fee": 3000,
+    "hub": "Lagos",
+    "trackingNumber": null,
+    "pickupAt": null,
+    "dispatchedAt": "2026-12-23T15:40:00.000Z",
+    "deliveredAt": null
+  },
+  "notes": null,
+  "totals": { "subtotal": 17000, "vat": 0, "delivery": 3000, "total": 20000, "currency": "NGN" }
+}
+```
+
+- `orderRef` is BNP's order number; `reference` is yours (`null` for orders
+  not created through the API).
+- `trackingNumber` is set when a carrier (e.g. GIG) issues one.
+
+**Statuses** (the order's `status` is that of its least-advanced item):
+
+| Status | Meaning |
+|--------|---------|
+| `received` | Accepted; stock reserved, waiting to be picked. |
+| `picking` | Being picked in the warehouse. |
+| `packed` | Packed and labelled, waiting for the rider/carrier. |
+| `dispatched` | Handed to the rider/carrier, on its way. |
+| `delivery_failed` | A delivery attempt failed; BNP will retry or contact the customer. |
+| `delivered` | The customer has it. |
+| `returned` | Came back to the warehouse. |
+| `damaged` | Lost or damaged in transit. |
+| `cancelled` | Cancelled before dispatch. |
+
 ---
 
 ## Roadmap
 
-Planned for v1, to be scoped with your integration team:
+Next, to be scoped with your integration team:
 
-- **Create order** — submit an order for fulfilment (items, quantities,
-  ship-to, chosen delivery method).
-- **Get order / shipment** — retrieve an order and its shipment details.
-- **Order status webhooks** — receive events as an order moves through
-  received → picked → dispatched → delivered.
-- **Inventory** — read stock levels per SKU.
+- **Order status webhooks**: BNP calls your URL as an order moves through
+  received → picked → dispatched → delivered, instead of you polling.
+- **Cancel an order** before it's picked.
+- **Inventory**: read available stock per SKU.
 
-Tell us which of these you need for launch and we'll firm up the contracts.
+Tell us which of these you need for launch.

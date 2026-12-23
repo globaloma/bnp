@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { generateApiKey, type ApiEnvironment } from "@/lib/api/keys";
+import { API_SCOPES, generateApiKey, type ApiEnvironment } from "@/lib/api/keys";
 
 // Self-serve API keys for merchants. The api_keys table has RLS on with no
 // policies (service-role only), so every action here first resolves the
@@ -64,7 +64,7 @@ export async function createApiKey(input: {
     environment: input.environment,
     key_prefix: prefix,
     key_hash: hash,
-    scopes: ["shipping:quote"],
+    scopes: [...API_SCOPES],
   });
   if (error) {
     console.error("[developers] create key failed:", error.message);

@@ -20,7 +20,7 @@
 //   PARTNER_ID      merchant's partner id (uuid)
 //   API_ENV         test | live                (default: test)
 //   API_NAME        a label for the key        (default: "<env> key")
-//   API_SCOPES      comma-separated scopes      (default: shipping:quote)
+//   API_SCOPES      comma-separated scopes      (default: all v1 scopes)
 //
 // Keep the key format + hashing in step with src/lib/api/keys.ts.
 
@@ -61,7 +61,7 @@ if (environment !== "test" && environment !== "live") {
   process.exit(1);
 }
 const name = process.env.API_NAME || `${environment} key`;
-const scopes = (process.env.API_SCOPES || "shipping:quote")
+const scopes = (process.env.API_SCOPES || "shipping:quote,orders:read,orders:write")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);

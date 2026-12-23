@@ -8,7 +8,7 @@ import crypto from "node:crypto";
 export type ApiEnvironment = "test" | "live";
 
 /** All scopes the v1 API understands. Keys are granted a subset. */
-export const API_SCOPES = ["shipping:quote"] as const;
+export const API_SCOPES = ["shipping:quote", "orders:read", "orders:write"] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
 
 /**
