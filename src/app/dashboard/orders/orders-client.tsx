@@ -509,7 +509,7 @@ export function CreateOrderForm({
         value={JSON.stringify(
           lines
             .filter((l) => l.productId)
-            .map((l) => ({ productId: l.productId, quantity: l.quantity })),
+            .map((l) => ({ productId: l.productId, quantity: Math.max(1, l.quantity) })),
         )}
       />
 
@@ -537,12 +537,15 @@ export function CreateOrderForm({
               <input
                 type="number"
                 min="1"
-                value={line.quantity}
+                inputMode="numeric"
+                value={line.quantity || ""}
                 onChange={(e) =>
                   updateLine(line.key, {
-                    quantity: Math.max(1, parseInt(e.target.value, 10) || 1),
+                    // Allow an empty box while typing; it goes back to 1 if left empty.
+                    quantity: Math.max(0, parseInt(e.target.value, 10) || 0),
                   })
                 }
+                onBlur={() => line.quantity < 1 && updateLine(line.key, { quantity: 1 })}
                 aria-label="Quantity"
                 className={fieldClass}
               />

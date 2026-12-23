@@ -490,8 +490,10 @@ function EditLineForm({
             name="quantity"
             type="number"
             min="1"
-            value={quantity}
-            onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value, 10) || 1))}
+            inputMode="numeric"
+            value={quantity || ""}
+            onChange={(e) => setQuantity(Math.max(0, parseInt(e.target.value, 10) || 0))}
+            onBlur={() => quantity < 1 && setQuantity(1)}
             className={fieldClass}
           />
         </div>
